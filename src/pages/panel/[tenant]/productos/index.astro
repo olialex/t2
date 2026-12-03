@@ -1,0 +1,121 @@
+---
+import PanelLayout from '../../../../layouts/PanelLayout.astro';
+import Icon from '../../../../components/store/Icon.astro';
+import CategorySelect from '../../../../components/panel/CategorySelect.astro';
+import StockEditor from '../../../../components/panel/StockEditor.astro';
+import ProductTabs from '../../../../components/panel/ProductTabs.astro';
+import { canAdjustStock, getAllCategories, listProducts } from '../../../../lib/panel/products-data.ts';
+import { PRODUCT_ERRORS, PRODUCT_PAGE_SIZE, STOCK_FILTERS, parseProductFilters, productHref } from '../../../../lib/panel/products.ts';
+import { buildTree } from '../../../../lib/catalog/category-tree.ts';
+import { stockState, storageUrl } from '../../../../lib/catalog/product.ts';
+import { formatUsd, toNumber } from '../../../../lib/money.ts';
+import { STOCK_MESSAGES } from '../../../../lib/panel/products-data.ts';
+
+export const prerender = false;
+const tenant = Astro.locals.tenant!;
+const db = Astro.locals.supabase;
+const base = `/panel/${tenant.slug}/productos`;
+const f = parseProductFilters(Astro.url.searchParams);
+
+const categories = await getAllCategories(db, tenant.id);
+const tree = buildTree(categories);
+const [{ rows, total, failed }, canEditStock] = await Promise.all([listProducts(db, tenant.id, f, categories), canAdjustStock(db, tenant.id)]);
+const pages = Math.max(1, Math.ceil(total / PRODUCT_PAGE_SIZE));
+const href = (over: Parameters<typeof productHref>[1]) => productHref(base, over, f);
+const here = productHref(base, {}, { ...f, page: f.page });
+
+const catLabel = new Map<string, string>();
+for (const p of tree) { catLabel.set(p.id, p.name); for (const c of p.children) catLabel.set(c.id, `${p.name} › ${c.name}`); }
+const supa = import.meta.env.PUBLIC_SUPABASE_URL;
+
+const sp = Astro.url.searchParams;
+const okMsg = sp.get('ok') === 'borrado' ? 'Producto borrado.' : '';
+const errMsg = PRODUCT_ERRORS[sp.get('error') ?? ''] ?? STOCK_MESSAGES[sp.get('error') ?? ''] ?? '';
+const saved = sp.get('ok') === 'stock' ? 'Existencias guardadas.' : '';
+const filterCat = f.cat ? categories.find((c) => c.slug === f.cat)?.name : '';
+---
+
+<PanelLayout title="Productos" active="productos">
+  <ProductTabs slug={tenant.slug} current="lista" />
+  <div class="toolbar">
+    <a class="btn btn--primary" href={`${base}/nuevo`}><Icon name="plus" size={18} /> Nuevo producto</a>
+  </div>
+
+  {(okMsg || saved) && <p class="notice" role="status">{okMsg || saved}</p>}
+  {errMsg && <p class="form-error" role="alert">{errMsg}</p>}
+
+  <form class="filterbar" method="get" action={base} role="search">
+    <div class="field field--grow">
+      <label for="p-q">Buscar</label>
+      <input id="p-q" type="search" name="q" value={f.q} placeholder="Nombre del producto" maxlength="40" />
+    </div>
+    <div class="field">
+      <label for="p-cat">Categoría</label>
+      <CategorySelect id="p-cat" name="cat" tree={tree} value={f.cat} valueKey="slug" emptyLabel="Todas" />
+    </div>
+    <div class="field">
+      <label for="p-est">Mostrar</label>
+      <select id="p-est" name="estado">{STOCK_FILTERS.map((s) => <option value={s.id} selected={f.estado === s.id}>{s.label}</option>)}</select>
+    </div>
+    <button class="btn btn--secondary" type="submit">Filtrar</button>
+  </form>
+
+
+  {failed && <p class="form-error" role="alert">No pudimos cargar los productos. Recarga la página en unos segundos.</p>}
+
+  {!failed && rows.length === 0 ? (
+    <div class="card-box empty-box">
+      {total === 0 && !f.q && !f.cat && !f.estado ? (
+        <>
+          <p class="empty__title">Aún no tienes productos</p>
+          <p>Agrega el primero y aparecerá en tu catálogo cuando lo dejes visible.</p>
+          <a class="btn btn--primary" href={`${base}/nuevo`}>Agregar mi primer producto</a>
+        </>
+      ) : (
+        <>
+          <p>No hay productos con estos filtros{filterCat ? ` en "${filterCat}"` : ''}.</p>
+          <a href={base}>Quitar los filtros</a>
+        </>
+      )}
+    </div>
+  ) : (
+    <ul class="plist">
+      {rows.map((p) => {
+        const thumb = storageUrl(supa, p.images?.[0]?.path_thumb);
+        const st = stockState(p.stock);
+        return (
+          <li class="prow">
+            <div class="prow__media">{thumb ? <img src={thumb} alt="" width="64" height="64" loading="lazy" /> : <Icon name="package" size={24} />}</div>
+            <div class="prow__info">
+              <a class="prow__name" href={`${base}/${p.id}`}>{p.name}</a>
+              <p class="panel__note">{formatUsd(toNumber(p.price_usd))}{p.category_id && catLabel.get(p.category_id) ? ` · ${catLabel.get(p.category_id)}` : ''}</p>
+              <p class="prow__flags">
+                {!p.is_active && <span class="status status--confirmed">Oculto</span>}
+                {st === 'out' && <span class="status status--cancelled">Agotado</span>}
+                {st === 'low' && <span class="status status--pending">Pocas unidades</span>}
+              </p>
+            </div>
+            <div class="prow__stock"><StockEditor tenant={tenant.slug} id={p.id} name={p.name} stock={p.stock} canEdit={canEditStock} back="productos" /></div>
+            <form class="prow__vis" method="post" action="/api/panel/product">
+              <input type="hidden" name="tenant" value={tenant.slug} /><input type="hidden" name="action" value="visibility" />
+              <input type="hidden" name="id" value={p.id} /><input type="hidden" name="to" value={p.is_active ? '0' : '1'} /><input type="hidden" name="next" value={here} />
+              <button class="btn btn--secondary" type="submit" aria-label={`${p.is_active ? 'Ocultar' : 'Mostrar'} ${p.name} en la tienda`}>{p.is_active ? 'Ocultar' : 'Mostrar'}</button>
+            </form>
+          </li>
+        );
+      })}
+    </ul>
+  )}
+
+  {pages > 1 && (
+    <nav class="pager" aria-label="Páginas">
+      {f.page > 1 ? <a class="btn btn--secondary" href={href({ page: f.page - 1 })} rel="prev">Anterior</a> : <span />}
+      <span class="panel__note">Página {f.page} de {pages} · {total} productos</span>
+      {f.page < pages ? <a class="btn btn--secondary" href={href({ page: f.page + 1 })} rel="next">Siguiente</a> : <span />}
+    </nav>
+  )}
+</PanelLayout>
+
+<script>
+  import '../../../../scripts/stock.ts';
+</script>

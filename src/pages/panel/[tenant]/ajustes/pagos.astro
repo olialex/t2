@@ -1,0 +1,40 @@
+---
+import PanelLayout from '../../../../layouts/PanelLayout.astro';
+import SectionTabs from '../../../../components/panel/SectionTabs.astro';
+import { settingsTabs } from '../../../../components/panel/settingsTabs.ts';
+import { loadSettings } from '../../../../lib/panel/settings-data.ts';
+import { SETTINGS_ERRORS } from '../../../../lib/panel/settings.ts';
+import { cleanPayments, PAYMENT_METHODS } from '../../../../lib/store/payments.ts';
+
+export const prerender = false;
+const tenant = Astro.locals.tenant!;
+if (Astro.locals.role === 'staff') return Astro.redirect(`/panel/${tenant.slug}/pedidos`);
+const { row, failed } = await loadSettings(Astro.locals.supabase, tenant.id);
+const pay = cleanPayments((row?.content as Record<string, unknown> | null)?.payments);
+const sp = Astro.url.searchParams;
+const error = SETTINGS_ERRORS[sp.get('error') ?? ''] ?? '';
+---
+
+<PanelLayout title="Ajustes" active="ajustes">
+  <SectionTabs label="Secciones de ajustes" tabs={settingsTabs(tenant.slug)} current="pagos" />
+  {sp.get('ok') && <p class="notice" role="status">Cambios guardados.</p>}
+  {error && <p class="form-error" role="alert">{error}</p>}
+  {failed && <p class="form-error" role="alert">No se pudieron cargar los ajustes.</p>}
+  <p class="panel__note">Esto es solo informativo: tus clientes ven qué formas de pago aceptas. El pago se acuerda por WhatsApp.</p>
+
+  <form method="post" action="/api/panel/settings" class="card-box pform pform--wide">
+    <input type="hidden" name="tenant" value={tenant.slug} /><input type="hidden" name="tab" value="pagos" />
+    <fieldset class="field">
+      <legend>Formas de pago que aceptas</legend>
+      {Object.entries(PAYMENT_METHODS).map(([key, label]) => (
+        <label class="check"><input type="checkbox" name="methods" value={key} checked={pay.methods.includes(key)} /> {label}</label>
+      ))}
+    </fieldset>
+    <div class="field">
+      <label for="p-note">Nota para el cliente <small>(opcional)</small></label>
+      <input id="p-note" name="note" type="text" maxlength="160" value={pay.note} placeholder="Ej.: Cashea disponible en compras desde $20" />
+    </div>
+    <label class="check"><input type="checkbox" name="show_cart" checked={pay.showCart} /> Mostrar estas formas de pago en el carrito</label>
+    <div><button type="submit" class="btn btn--primary">Guardar cambios</button></div>
+  </form>
+</PanelLayout>

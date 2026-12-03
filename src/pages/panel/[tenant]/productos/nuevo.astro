@@ -1,0 +1,25 @@
+---
+import PanelLayout from '../../../../layouts/PanelLayout.astro';
+import ProductForm from '../../../../components/panel/ProductForm.astro';
+import { listCollections } from '../../../../lib/panel/collections-data.ts';
+import { getAllCategories } from '../../../../lib/panel/products-data.ts';
+import { buildTree } from '../../../../lib/catalog/category-tree.ts';
+import { PRODUCT_ERRORS } from '../../../../lib/panel/products.ts';
+
+export const prerender = false;
+const tenant = Astro.locals.tenant!;
+if (Astro.locals.role === 'staff') return Astro.redirect(`/panel/${tenant.slug}/pedidos`);
+const db = Astro.locals.supabase;
+const [cats, cols] = await Promise.all([getAllCategories(db, tenant.id), listCollections(db, tenant.id)]);
+const tree = buildTree(cats);
+const error = PRODUCT_ERRORS[Astro.url.searchParams.get('error') ?? ''] ?? '';
+---
+
+<PanelLayout title="Nuevo producto" active="productos" back={{ href: `/panel/${tenant.slug}/productos`, label: 'Productos' }}>
+  {error && <p class="form-error" role="alert">{error}</p>}
+  <ProductForm tenant={tenant.slug} tree={tree} collections={cols.rows} cancelHref={`/panel/${tenant.slug}/productos`} />
+</PanelLayout>
+
+<script>
+  import '../../../../scripts/product-form.ts';
+</script>

@@ -1,0 +1,32 @@
+---
+import BareLayout from '../layouts/BareLayout.astro';
+import { safeNext } from '../lib/panel/access.ts';
+
+export const prerender = false;
+const next = safeNext(Astro.url.searchParams.get('next'));
+const error = Astro.url.searchParams.get('error');
+const messages: Record<string, string> = {
+  credenciales: 'Correo o contraseña incorrectos.',
+  'sin-tienda': 'Tu cuenta no tiene ninguna tienda asignada. Pídele a quien te dio acceso que la agregue.',
+};
+---
+
+<BareLayout title="Iniciar sesión" noindex>
+  <section class="auth" aria-labelledby="h-login">
+    <form class="auth__card" method="post" action="/api/auth/login">
+      <h1 id="h-login" class="auth__title">Iniciar sesión</h1>
+      <p class="auth__lead">Entra con tu correo para administrar tu tienda.</p>
+      {error && <p class="form-error" role="alert">{messages[error] ?? 'Ocurrió un error. Inténtalo de nuevo.'}</p>}
+      <input type="hidden" name="next" value={next} />
+      <div class="field">
+        <label for="l-email">Correo</label>
+        <input id="l-email" name="email" type="email" required autocomplete="username" inputmode="email" maxlength="254" />
+      </div>
+      <div class="field">
+        <label for="l-pass">Contraseña</label>
+        <input id="l-pass" name="password" type="password" required autocomplete="current-password" maxlength="200" />
+      </div>
+      <button class="btn btn--primary" type="submit">Entrar</button>
+    </form>
+  </section>
+</BareLayout>

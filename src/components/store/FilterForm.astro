@@ -1,0 +1,110 @@
+---
+import { route } from '../../lib/routes.ts';
+import { SHOWS } from '../../lib/catalog/filters.ts';
+import type { CategoryNode, Collection, Facets, Filters } from '../../lib/catalog/types.ts';
+import type { FilterView } from '../../lib/catalog/filter-config.ts';
+
+type CountedNode = CategoryNode & { count: number };
+interface Props {
+  slug: string;
+  f: Filters;
+  tree: CountedNode[];
+  collections: Array<Collection & { count: number }>;
+  facets: Facets;
+  view: FilterView<{ slug: string }, { slug: string }>;
+  idp: string; // prefijo para que los id no se repitan (escritorio / móvil)
+}
+const { slug, f, tree, collections, facets, view, idp } = Astro.props;
+const ctx = { slug };
+const allowed = new Set(view.cats.map((c) => c.slug));
+const allowedCols = new Set(view.cols.map((c) => c.slug));
+const roots = tree.filter((r) => allowed.has(r.slug) || r.children.some((c) => allowed.has(c.slug)));
+const cols = collections.filter((c) => allowedCols.has(c.slug));
+const optGroups = view.options;
+const clearHref = route(ctx, 'catalog', undefined, f.q ? { q: f.q } : undefined);
+---
+<form class="filters" action={route(ctx, 'catalog')} method="get">
+  {f.q && <input type="hidden" name="q" value={f.q} />}
+  {f.sort !== 'default' && <input type="hidden" name="sort" value={f.sort} />}
+
+  {roots.length > 0 && (
+    <details class="filters__group" open>
+      <summary>Categorías</summary>
+      <ul class="filters__list">
+        {roots.map((r) => (
+          <li>
+            <label class="check"><input type="checkbox" name="cat" value={r.slug} checked={f.cats.includes(r.slug)} /> <span>{r.name}</span> <small>({r.count})</small></label>
+            {r.children.filter((c) => allowed.has(c.slug) || f.cats.includes(c.slug)).length > 0 && (
+              <ul class="filters__sublist">
+                {r.children.filter((c) => allowed.has(c.slug) || f.cats.includes(c.slug)).map((c) => (
+                  <li><label class="check"><input type="checkbox" name="cat" value={c.slug} checked={f.cats.includes(c.slug)} /> <span>{c.name}</span> <small>({(c as CountedNode).count})</small></label></li>
+                ))}
+              </ul>
+            )}
+          </li>
+        ))}
+      </ul>
+    </details>
+  )}
+
+  {cols.length > 0 && (
+    <details class="filters__group">
+      <summary>Colecciones</summary>
+      <ul class="filters__list">
+        {cols.map((c) => (
+          <li><label class="check"><input type="checkbox" name="col" value={c.slug} checked={f.cols.includes(c.slug)} /> <span>{c.name}</span> <small>({c.count})</small></label></li>
+        ))}
+      </ul>
+    </details>
+  )}
+
+  {view.show && (
+    <details class="filters__group">
+      <summary>Mostrar</summary>
+      <ul class="filters__list">
+        {Object.entries(SHOWS).map(([key, label]) => (
+          <li><label class="check"><input type="checkbox" name="show" value={key} checked={f.show.includes(key)} /> <span>{label}</span></label></li>
+        ))}
+      </ul>
+    </details>
+  )}
+
+  {view.price && (
+    <details class="filters__group" open>
+      <summary>Precio (USD)</summary>
+      <div class="filters__price">
+        <div class="field">
+          <label for={`${idp}-min`}>Desde</label>
+          <input id={`${idp}-min`} type="number" name="min" inputmode="decimal" min="0" step="0.01" value={f.min ?? ''} placeholder={facets.price ? String(Math.floor(facets.price.min)) : '0'} />
+        </div>
+        <div class="field">
+          <label for={`${idp}-max`}>Hasta</label>
+          <input id={`${idp}-max`} type="number" name="max" inputmode="decimal" min="0" step="0.01" value={f.max ?? ''} placeholder={facets.price ? String(Math.ceil(facets.price.max)) : ''} />
+        </div>
+      </div>
+    </details>
+  )}
+
+  {view.stock && (
+    <details class="filters__group" open>
+      <summary>Disponibilidad</summary>
+      <label class="check"><input type="checkbox" name="stock" value="1" checked={f.stock} /> <span>Solo disponibles</span></label>
+    </details>
+  )}
+
+  {optGroups.map((g) => (
+    <details class="filters__group" open={Boolean(f.options[g.name])}>
+      <summary>{g.name}</summary>
+      <ul class="filters__list">
+        {g.values.map((v) => (
+          <li><label class="check"><input type="checkbox" name={`o.${g.name}`} value={v.value} checked={(f.options[g.name] ?? []).some((x) => x.toLowerCase() === v.value.toLowerCase())} /> <span>{v.value}</span> <small>({v.count})</small></label></li>
+        ))}
+      </ul>
+    </details>
+  ))}
+
+  <div class="filters__actions">
+    <button type="submit" class="btn btn--primary">Aplicar</button>
+    <a class="btn btn--ghost" href={clearHref}>Limpiar</a>
+  </div>
+</form>

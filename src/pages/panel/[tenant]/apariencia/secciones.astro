@@ -1,0 +1,42 @@
+---
+import PanelLayout from '../../../../layouts/PanelLayout.astro';
+import SectionTabs from '../../../../components/panel/SectionTabs.astro';
+import { appearanceTabs } from '../../../../components/panel/settingsTabs.ts';
+import { loadSettings } from '../../../../lib/panel/settings-data.ts';
+import { APPEARANCE_ERRORS } from '../../../../lib/panel/appearance.ts';
+import { readHome } from '../../../../lib/panel/store-config.ts';
+import { HOME_LABELS } from '../../../../lib/store/home.ts';
+
+export const prerender = false;
+const tenant = Astro.locals.tenant!;
+const { row, failed } = await loadSettings(Astro.locals.supabase, tenant.id);
+const home = readHome(row?.content);
+const sp = Astro.url.searchParams;
+const error = APPEARANCE_ERRORS[sp.get('error') ?? ''] ?? '';
+---
+
+<PanelLayout title="Apariencia" active="apariencia">
+  <SectionTabs label="Secciones de apariencia" tabs={appearanceTabs(tenant.slug)} current="secciones" />
+  {sp.get('ok') && <p class="notice" role="status">Cambios guardados. <a href={`/t/${tenant.slug}`} target="_blank" rel="noopener">Ver la tienda (se abre en otra pestaña)</a></p>}
+  {error && <p class="form-error" role="alert">{error}</p>}
+  {failed && <p class="form-error" role="alert">No se pudieron cargar los datos.</p>}
+  <p class="panel__note">Elige qué secciones salen en la página de inicio (debajo de la portada) y en qué orden. Una sección sin productos no se muestra aunque esté marcada.</p>
+
+  <form method="post" action="/api/panel/appearance" class="card-box pform pform--wide">
+    <input type="hidden" name="tenant" value={tenant.slug} /><input type="hidden" name="tab" value="secciones" />
+    <ul class="plain-list">
+      {home.order.map((s, i) => (
+        <li class="home-row">
+          <label class="check"><input type="checkbox" name="show" value={s} checked={!home.hidden.includes(s)} /> {HOME_LABELS[s]}</label>
+          <div class="field">
+            <label for={`pos-${s}`}>Posición</label>
+            <select id={`pos-${s}`} name={`pos_${s}`}>
+              {home.order.map((_, n) => <option value={n + 1} selected={n === i}>{n + 1}</option>)}
+            </select>
+          </div>
+        </li>
+      ))}
+    </ul>
+    <div><button type="submit" class="btn btn--primary">Guardar cambios</button></div>
+  </form>
+</PanelLayout>

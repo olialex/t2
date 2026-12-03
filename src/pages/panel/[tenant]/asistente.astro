@@ -1,0 +1,65 @@
+---
+import PanelLayout from '../../../layouts/PanelLayout.astro';
+import { loadOverview, planCaps } from '../../../lib/ai/panel-data.ts';
+import { AI_PLANS } from '../../../lib/ai/config.ts';
+import { MERCHANT_SUGGESTIONS } from '../../../lib/ai/tools-merchant.ts';
+
+export const prerender = false;
+const tenant = Astro.locals.tenant!;
+const ov = await loadOverview(Astro.locals.supabase, tenant.id);
+const on = ov.plan !== null && ov.plan !== 'off';
+const caps = ov.plan ? planCaps(ov.plan) : { customer: 0, merchant: 0 };
+---
+
+<PanelLayout title="Asistente" active="asistente">
+  {!on && (
+    <p class="notice notice--info col-4" role="status">
+      {ov.plan === null ? 'No se pudo leer el plan del asistente.' : 'El asistente con IA no está activo en esta tienda.'} Es un complemento aparte: pídelo a quien administra la plataforma.
+    </p>
+  )}
+
+  <section class="card-box col-2" aria-labelledby="as-chat">
+    <h2 id="as-chat" class="panel__subtitle">Pregúntale a tu asistente</h2>
+    <p class="panel__note">Consulta ventas, pedidos, stock y productos. Por ahora solo lee datos: no cambia nada.</p>
+    {on ? (
+      <div class="assistant assistant--page" data-assistant data-endpoint="/api/panel/assistant" data-tenant={tenant.slug}>
+        <div class="assistant__log" role="log" aria-live="polite" aria-relevant="additions" aria-label="Conversación" data-log>
+          <p class="assistant__msg assistant__msg--bot">Hola. ¿Qué quieres revisar de tu tienda?</p>
+        </div>
+        <ul class="assistant__chips" aria-label="Preguntas sugeridas">
+          {MERCHANT_SUGGESTIONS.map((s) => <li><button type="button" class="chip" data-chip={s.text}>{s.label}</button></li>)}
+        </ul>
+        <form class="assistant__form" data-form>
+          <label class="visually-hidden" for="assistant-input">Tu mensaje</label>
+          <input id="assistant-input" name="message" type="text" maxlength="600" autocomplete="off" placeholder="Escribe tu pregunta" data-input required />
+          <button type="submit" class="btn btn--primary" data-send>Enviar</button>
+        </form>
+      </div>
+    ) : (
+      <p>Cuando se active, podrás hacerle preguntas aquí.</p>
+    )}
+  </section>
+
+  <section class="card-box col-2" aria-labelledby="as-use">
+    <h2 id="as-use" class="panel__subtitle">Uso de este mes</h2>
+    <dl class="kv">
+      <dt>Plan</dt><dd>{ov.plan ? AI_PLANS[ov.plan].label : 'Sin datos'}</dd>
+      <dt>Mensajes tuyos</dt><dd>{ov.used.merchant} de {caps.merchant}</dd>
+      <dt>Mensajes de clientes</dt><dd>{ov.used.customer} de {caps.customer}</dd>
+    </dl>
+    <p class="panel__note"><a href={`/panel/${tenant.slug}/ajustes/asistente`}>Ajustes del asistente</a> (información del negocio y privacidad).</p>
+
+    <h3 class="panel__subtitle">Lo último que preguntaron tus clientes</h3>
+    {ov.questions.length ? (
+      <ul class="plain-list">{ov.questions.map((q) => <li>{q}</li>)}</ul>
+    ) : (
+      <p class="panel__note">Todavía no hay preguntas. Los datos personales se ocultan antes de guardarse.</p>
+    )}
+  </section>
+
+  {on && <script>
+    import { mountAssistant } from '../../../scripts/assistant.ts';
+    const root = document.querySelector<HTMLElement>('[data-assistant]');
+    if (root) mountAssistant(root);
+  </script>}
+</PanelLayout>

@@ -1,0 +1,102 @@
+---
+import '../styles/main.css';
+import Icon from '../components/store/Icon.astro';
+import Dialog from '../components/ui/Dialog.astro';
+import { BRAND_NAME, DEFAULT_LOCALE } from '../lib/config.ts';
+import { navFor } from '../lib/panel/access.ts';
+
+interface Props {
+  title: string;
+  active?: string;
+  badges?: Record<string, number>;
+  /** Enlace "← Volver" en la barra superior (móvil), p. ej. del detalle del pedido a la lista. */
+  back?: { href: string; label: string };
+}
+const { title, active = '', badges = {}, back } = Astro.props;
+const tenant = Astro.locals.tenant!;
+const role = Astro.locals.role!;
+const user = Astro.locals.user;
+const nav = navFor(role, tenant.slug);
+const roleLabel = { superadmin: 'Superadmin', admin: 'Administrador', staff: 'Personal' }[role];
+const shopHref = `/t/${tenant.slug}`;
+const bottom = nav.slice(0, 4);
+---
+
+<!doctype html>
+<html lang={DEFAULT_LOCALE}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>{title} · Panel · {tenant.name}</title>
+  </head>
+  <body class="panel has-bottomnav" data-tenant={tenant.slug}>
+    <a class="skip-link" href="#contenido">Saltar al contenido</a>
+
+    <aside class="side" aria-label="Menú del panel">
+      <div class="side__brand">
+        <strong>{tenant.name}</strong>
+        <span class="side__role">{roleLabel}</span>
+      </div>
+      <nav class="side__nav" aria-label="Secciones">
+        {nav.map((n) => (
+          <a href={n.href} aria-current={active === n.id ? 'page' : undefined}>
+            <Icon name={n.icon} size={20} /><span>{n.label}</span>
+            {n.id === 'pedidos' && <span class="count" data-badge="pedidos" hidden={!badges.pedidos}>{badges.pedidos ?? 0}</span>}
+          </a>
+        ))}
+      </nav>
+      <div class="side__foot">
+        <a href={shopHref} target="_blank" rel="noopener">Ver tienda <Icon name="external" size={16} /><span class="visually-hidden"> (se abre en otra pestaña)</span></a>
+        <span class="side__user">{user?.email}</span>
+        <form method="post" action="/api/auth/logout"><button type="submit" class="btn btn--ghost">Cerrar sesión</button></form>
+      </div>
+    </aside>
+
+    <div class="panel__main">
+      <header class="topbar">
+        {back ? (
+          <a class="topbar__back" href={back.href}><Icon name="back" size={20} /><span>{back.label}</span></a>
+        ) : (
+          <strong class="topbar__name">{tenant.name}</strong>
+        )}
+        <a class="topbar__shop" href={shopHref} target="_blank" rel="noopener">Ver tienda <Icon name="external" size={16} /><span class="visually-hidden"> (se abre en otra pestaña)</span></a>
+      </header>
+
+      <main id="contenido" class="page panel__content" tabindex="-1">
+        <h1 class="panel__title">{title}</h1>
+        <slot />
+      </main>
+    </div>
+
+    <nav class="bottomnav" aria-label="Secciones">
+      <ul>
+        {bottom.map((n) => (
+          <li>
+            <a href={n.href} aria-current={active === n.id ? 'page' : undefined}>
+              <span class="bottomnav__icon"><Icon name={n.icon} />{n.id === 'pedidos' && <span class="header__count" data-badge="pedidos" hidden={!badges.pedidos}>{badges.pedidos ?? 0}</span>}</span>
+              <span>{n.label}</span>
+            </a>
+          </li>
+        ))}
+        <li><button type="button" data-dialog-open="more"><span class="bottomnav__icon"><Icon name="more" /></span><span>Más</span></button></li>
+      </ul>
+    </nav>
+
+    <Dialog id="more" title="Más opciones" variant="sheet">
+      <ul class="more">
+        {nav.slice(4).map((n) => <li><a href={n.href}><Icon name={n.icon} size={20} />{n.label}</a></li>)}
+        <li><a href={shopHref} target="_blank" rel="noopener"><Icon name="external" size={20} />Ver tienda<span class="visually-hidden"> (se abre en otra pestaña)</span></a></li>
+        <li>
+          <form method="post" action="/api/auth/logout"><button type="submit"><Icon name="logout" size={20} />Cerrar sesión</button></form>
+        </li>
+      </ul>
+      <p class="more__user">{user?.email} · {roleLabel}</p>
+    </Dialog>
+
+    <div class="toast-region" role="status" aria-live="polite"></div>
+    <script>
+      import '../scripts/panel.ts';
+    </script>
+  </body>
+</html>

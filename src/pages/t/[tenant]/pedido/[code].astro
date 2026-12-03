@@ -1,0 +1,42 @@
+---
+import StoreLayout from '../../../../layouts/StoreLayout.astro';
+import { loadStore } from '../../../../lib/store/load.ts';
+import { route } from '../../../../lib/routes.ts';
+
+const tenant = Astro.locals.tenant!;
+const code = Astro.params.code ?? '';
+if (!/^[A-Za-z0-9_-]{3,40}$/.test(code)) return new Response('Pedido no encontrado', { status: 404 });
+const store = await loadStore(Astro.locals.supabase, tenant);
+const ctx = { slug: tenant.slug };
+---
+
+<StoreLayout title={`Pedido ${code} · ${tenant.name}`} store={store} current="cart" noindex>
+  <div class="container page order" data-order-page data-code={code}>
+    <div data-known hidden>
+      <h1 class="cart__title">¡Pedido registrado!</h1>
+      <p class="order__lead">Tu pedido <strong data-number></strong> ya está guardado. <strong>Falta un paso:</strong> envíalo por WhatsApp para que la tienda lo confirme contigo.</p>
+
+      <a class="btn btn--primary order__wa" href="#" data-wa rel="noopener">Enviar por WhatsApp</a>
+
+      <section class="order__box" aria-labelledby="h-res">
+        <h2 id="h-res" class="cart__sumtitle">Resumen</h2>
+        <ul class="order__lines" data-lines></ul>
+        <p class="cart__row cart__row--total"><span>Total</span><strong data-total></strong></p>
+      </section>
+
+      <p>Tu código de pedido: <strong class="order__code">{code}</strong> <button type="button" class="btn btn--ghost" data-copy>Copiar código</button></p>
+      <p><a href={route(ctx, 'catalog')}>Seguir comprando</a></p>
+    </div>
+
+    <div data-unknown hidden>
+      <h1 class="cart__title">Pedido {code}</h1>
+      <p class="order__lead">Por tu seguridad, el detalle del pedido solo se muestra en el dispositivo donde lo hiciste. Si ya lo enviaste por WhatsApp, la tienda te escribirá para confirmarlo.</p>
+      <p>Si necesitas ayuda, menciona este código: <strong class="order__code">{code}</strong></p>
+      <a class="btn btn--primary" href={route(ctx, 'catalog')}>Ver catálogo</a>
+    </div>
+  </div>
+</StoreLayout>
+
+<script>
+  import '../../../../scripts/order-page.ts';
+</script>

@@ -1,0 +1,25 @@
+---
+import { filtersHref } from '../../lib/catalog/filters.ts';
+import { pageWindow, totalPages } from '../../lib/catalog/pagination.ts';
+import type { Filters } from '../../lib/catalog/types.ts';
+
+interface Props { base: string; f: Filters; total: number; pageSize: number }
+const { base, f, total, pageSize } = Astro.props;
+const pages = totalPages(total, pageSize);
+const cur = Math.min(f.page, pages);
+const href = (page: number) => filtersHref(base, { ...f, page });
+const items = pageWindow(cur, pages);
+---
+{pages > 1 && (
+  <nav class="pagination" aria-label="Paginación">
+    {cur > 1 ? <a class="btn btn--secondary" href={href(cur - 1)} rel="prev">Anterior</a> : <span class="btn btn--secondary" aria-disabled="true">Anterior</span>}
+    <ul>
+      {items.map((it) => (
+        <li>{it === '…' ? <span aria-hidden="true">…</span> : (
+          <a href={href(it)} aria-current={it === cur ? 'page' : undefined} aria-label={`Página ${it}`}>{it}</a>
+        )}</li>
+      ))}
+    </ul>
+    {cur < pages ? <a class="btn btn--secondary" href={href(cur + 1)} rel="next">Siguiente</a> : <span class="btn btn--secondary" aria-disabled="true">Siguiente</span>}
+  </nav>
+)}

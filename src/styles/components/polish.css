@@ -1,0 +1,48 @@
+/* Pulido visual. Todo se deriva del color de marca ELEGIDO por el negocio, sin modificarlo:
+   solo se mezcla en proporciones pequeñas para fondos y bordes (nunca para texto). */
+@layer tokens {
+  :root {
+    --color-brand-tint: var(--color-surface-muted);
+    --color-brand-line: var(--color-border-strong);
+  }
+  @supports (color: color-mix(in srgb, red 10%, blue)) {
+    :root {
+      --color-brand-tint: color-mix(in srgb, var(--color-brand) 7%, var(--color-surface));
+      --color-brand-line: color-mix(in srgb, var(--color-brand) 45%, var(--color-border));
+    }
+  }
+}
+
+@layer components {
+  /* Títulos y textos: líneas mejor repartidas, sin palabras huérfanas */
+  h1, h2, h3, .hero__title, .section__title { text-wrap: balance; }
+  p, li { text-wrap: pretty; }
+
+  /* Portada con fondo teñido y un borde suave de la marca */
+  .hero { background: var(--color-brand-tint); border-color: var(--color-brand-line); }
+  .section__title { display: flex; align-items: center; gap: var(--space-3); }
+  .section__title::before { content: ''; flex: none; width: 0.3rem; height: 1.1em; border-radius: 999px; background: var(--color-brand); }
+
+  /* Respuesta al tocar / pasar el puntero (el color de la marca no cambia, solo se eleva) */
+  .btn { transition: box-shadow 0.15s ease, transform 0.15s ease, background-color 0.15s ease; }
+  .btn:active:not([aria-disabled='true'], :disabled) { transform: translateY(1px); }
+  .chip { transition: background-color 0.15s ease, border-color 0.15s ease; }
+  .card, .cat-tile__media { transition: box-shadow 0.2s ease, border-color 0.2s ease; }
+  .card__img, .card__media img, .cat-tile__media img { transition: transform 0.35s ease; }
+
+  @media (hover: hover) {
+    .btn:hover:not([aria-disabled='true'], :disabled) { box-shadow: var(--shadow); transform: translateY(-1px); }
+    .btn--secondary:hover, .btn--ghost:hover { background: var(--color-brand-tint); border-color: var(--color-brand-line); }
+    .chip:hover { background: var(--color-brand-tint); border-color: var(--color-brand-line); }
+    .card:hover { box-shadow: var(--shadow); border-color: var(--color-brand-line); }
+    .card:hover .card__img, .card:hover .card__media img, .cat-tile:hover .cat-tile__media img { transform: scale(1.04); }
+    .cat-tile:hover .cat-tile__media { box-shadow: var(--shadow); }
+    .header__nav a:hover { background: var(--color-brand-tint); }
+  }
+
+  .chip--active { background: var(--color-brand-tint); border-color: var(--color-brand); }
+  .steps__list li { background: var(--color-brand-tint); border-color: var(--color-brand-line); }
+
+  /* Imágenes aún sin cargar: bloque neutro del tamaño final (sin saltos de diseño) */
+  .card__media, .cat-tile__media, .hero__media img { background-color: var(--color-surface-muted); }
+}

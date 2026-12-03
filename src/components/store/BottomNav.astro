@@ -1,0 +1,24 @@
+---
+import Icon from './Icon.astro';
+import { route } from '../../lib/routes.ts';
+import { FEATURES } from '../../lib/config.ts';
+import type { StoreData } from '../../lib/store/load.ts';
+
+interface Props { store: StoreData; current?: string }
+const { store, current = '' } = Astro.props;
+const ctx = { slug: store.tenant.slug };
+---
+<nav class="bottomnav" aria-label="Navegación móvil">
+  <ul>
+    <li><a href={route(ctx, 'home')} aria-current={current === 'home' ? 'page' : undefined}><Icon name="home" /><span>Inicio</span></a></li>
+    <li><a href={route(ctx, 'catalog')} aria-current={current === 'catalog' ? 'page' : undefined}><Icon name="grid" /><span>Catálogo</span></a></li>
+    <li><button type="button" data-dialog-open="search-dialog"><Icon name="search" /><span>Buscar</span></button></li>
+    {FEATURES.cart && (
+      <li>
+        <a href={route(ctx, 'cart')} aria-current={current === 'cart' ? 'page' : undefined} data-cart-link>
+          <span class="bottomnav__icon"><Icon name="cart" /><span class="header__count" data-cart-count hidden>0</span></span><span>Carrito</span>
+        </a>
+      </li>
+    )}
+  </ul>
+</nav>

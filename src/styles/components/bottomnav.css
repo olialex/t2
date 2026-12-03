@@ -1,0 +1,22 @@
+@layer components {
+  .has-bottomnav { padding-bottom: calc(var(--bottomnav-h) + env(safe-area-inset-bottom)); }
+
+  .bottomnav {
+    position: fixed; inset-inline: 0; bottom: 0; z-index: var(--z-nav);
+    background: var(--color-surface); border-top: 1px solid var(--color-border);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .bottomnav ul { display: flex; list-style: none; padding: 0; }
+  .bottomnav li { flex: 1; }
+  .bottomnav a, .bottomnav button {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    width: 100%; min-height: var(--bottomnav-h); border: 0; border-top: 3px solid transparent; background: transparent;
+    color: var(--color-muted); font-size: var(--text-sm); text-decoration: none;
+  }
+  .bottomnav [aria-current='page'] { color: var(--color-ink); font-weight: 700; border-top-color: var(--color-brand); }
+
+  @media (min-width: 768px) {
+    .bottomnav { display: none; }
+    .has-bottomnav { padding-bottom: 0; }
+  }
+}

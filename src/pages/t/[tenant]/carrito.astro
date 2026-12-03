@@ -1,0 +1,87 @@
+---
+import StoreLayout from '../../../layouts/StoreLayout.astro';
+import { loadStore } from '../../../lib/store/load.ts';
+import { PAYMENT_METHODS } from '../../../lib/store/payments.ts';
+import { route } from '../../../lib/routes.ts';
+
+const tenant = Astro.locals.tenant!;
+const store = await loadStore(Astro.locals.supabase, tenant);
+const ctx = { slug: tenant.slug };
+const pay = store.content.payments;
+const showPay = pay.showCart && pay.methods.length > 0;
+---
+
+<StoreLayout title={`Tu carrito · ${tenant.name}`} store={store} current="cart" noindex>
+  <div class="container page cart" data-cart-page data-tenant={tenant.slug} data-rate={store.rate ?? ''} data-show-bs={store.showBs ? '1' : '0'}
+       data-product-base={route(ctx, 'product', { slug: '_' }).slice(0, -1)} data-order-base={route(ctx, 'order', { code: '_' }).slice(0, -1)}>
+    <h1 class="cart__title" tabindex="-1" data-cart-heading>Tu carrito</h1>
+    <p class="visually-hidden" role="status" data-cart-notice></p>
+
+    <p data-cart-loading>Cargando tu carrito…</p>
+    <noscript><p class="empty">Para usar el carrito necesitas activar JavaScript en tu navegador.</p></noscript>
+
+    <div class="empty" data-cart-empty hidden>
+      <p class="empty__title">Tu carrito está vacío.</p>
+      <p>Agrega productos desde el catálogo.</p>
+      <a class="btn btn--primary" href={route(ctx, 'catalog')}>Ver catálogo</a>
+    </div>
+
+    <div class="cart__layout" data-cart-content hidden>
+      <section aria-labelledby="h-items">
+        <h2 id="h-items" class="visually-hidden">Productos en tu carrito</h2>
+        <ul class="cart__list" data-cart-list></ul>
+        <p class="cart__continue"><a href={route(ctx, 'catalog')}>← Seguir comprando</a></p>
+      </section>
+
+      <aside class="cart__summary" aria-labelledby="h-sum">
+        <h2 id="h-sum" class="cart__sumtitle">Resumen</h2>
+        <p class="cart__row"><span data-count>0 productos</span></p>
+        <p class="cart__row cart__row--total"><span>Total estimado</span><strong data-subtotal>$0,00</strong></p>
+        <p class="product__note">El total final lo confirma la tienda con precios al día.</p>
+
+        <form class="checkout" data-checkout-form novalidate>
+          <h2 class="cart__sumtitle">Tus datos</h2>
+          <p class="form-error" role="alert" tabindex="-1" data-form-error hidden></p>
+
+          <div class="field">
+            <label for="c-name">Nombre <b aria-hidden="true">*</b></label>
+            <input id="c-name" name="name" type="text" autocomplete="name" maxlength="80" required aria-describedby="c-name-err" />
+            <p class="field__error" id="c-name-err" data-error-for="name" hidden></p>
+          </div>
+          <div class="field">
+            <label for="c-phone">Tu WhatsApp <b aria-hidden="true">*</b></label>
+            <input id="c-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="24" required aria-describedby="c-phone-hint c-phone-err" />
+            <p class="field__hint" id="c-phone-hint">Ejemplo: 0412 555 1234</p>
+            <p class="field__error" id="c-phone-err" data-error-for="phone" hidden></p>
+          </div>
+          <div class="field">
+            <label for="c-notes">Notas <small>(opcional)</small></label>
+            <textarea id="c-notes" name="notes" rows="3" maxlength="500"></textarea>
+          </div>
+
+          {showPay && (
+            <fieldset class="opt">
+              <legend>Forma de pago que prefieres <small>(opcional)</small></legend>
+              <div class="opt__choices">
+                {pay.methods.map((m) => (
+                  <label class="opt__choice"><input type="radio" name="payMethod" value={m} /> <span>{PAYMENT_METHODS[m]}</span></label>
+                ))}
+              </div>
+              {pay.note && <p class="field__hint">{pay.note}</p>}
+            </fieldset>
+          )}
+
+          <!-- Trampa para bots: una persona nunca ve ni llena este campo -->
+          <div class="hp" aria-hidden="true"><label>No llenar<input name="website" type="text" tabindex="-1" autocomplete="off" /></label></div>
+
+          <button type="submit" class="btn btn--primary checkout__submit" data-submit>Enviar pedido</button>
+          <p class="product__note">Tu pedido se registra y en el siguiente paso lo envías por WhatsApp a la tienda.</p>
+        </form>
+      </aside>
+    </div>
+  </div>
+</StoreLayout>
+
+<script>
+  import '../../../scripts/cart-page.ts';
+</script>

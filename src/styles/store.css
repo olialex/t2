@@ -1,0 +1,17 @@
+/* Hoja de la TIENDA pública: sin el CSS del panel (≈20 KB menos por visita). */
+@import './tokens.css';
+@import './base.css';
+@import './layout.css';
+@import './components/button.css';
+@import './components/dialog.css';
+@import './components/header.css';
+@import './components/bottomnav.css';
+@import './components/card.css';
+@import './components/home.css';
+@import './components/catalog.css';
+@import './components/footer.css';
+@import './components/product.css';
+@import './components/cart.css';
+@import './components/assistant.css';
+@import './components/polish.css';
+@import './components/skin.css';

@@ -1,0 +1,123 @@
+---
+import PanelLayout from '../../../../layouts/PanelLayout.astro';
+import Dialog from '../../../../components/ui/Dialog.astro';
+import Icon from '../../../../components/store/Icon.astro';
+import { getOrder } from '../../../../lib/panel/orders-data.ts';
+import { ACTION_LABEL, ORDER_CODE_RE, STATUS, canCancel, dateTime, isStatus, primaryAction, waLink, waMessage } from '../../../../lib/panel/orders.ts';
+import { formatBs, formatUsd, toNumber } from '../../../../lib/money.ts';
+import { optionsText } from '../../../../lib/cart/cart.ts';
+
+export const prerender = false;
+const tenant = Astro.locals.tenant!;
+const code = Astro.params.code ?? '';
+if (!ORDER_CODE_RE.test(code)) return new Response('Pedido no encontrado', { status: 404 });
+const found = await getOrder(Astro.locals.supabase, tenant.id, code);
+if (!found) return new Response('Pedido no encontrado', { status: 404 });
+const { order, items, events } = found;
+const status = isStatus(order.status) ? order.status : 'pending';
+
+const primary = primaryAction(status);
+const cancel = canCancel(status);
+const wa = waLink(order.customer_phone, waMessage({ status, name: order.customer_name, code: order.public_code, total: order.total_usd, shop: tenant.name }));
+const bs = order.total_bs_snapshot != null ? formatBs(toNumber(order.total_bs_snapshot)) : '';
+
+const notices: Record<string, [string, string]> = {
+  ok: ['ok', 'Estado actualizado.'],
+  invalido: ['err', 'Ese cambio de estado no es válido.'],
+  conflicto: ['err', 'Otra persona ya cambió este pedido. Revisa el estado actual.'],
+  permiso: ['err', 'No se pudo guardar el cambio. Inténtalo otra vez.'],
+};
+const notice = notices[Astro.url.searchParams.get('aviso') ?? ''];
+const label = (s: string | null) => (s && isStatus(s) ? STATUS[s].label : '—');
+// El pedido guarda las opciones como { Talla: "M" } (o, en pedidos antiguos, como lista de {name, value}).
+const lineOptions = (a: unknown): string => {
+  const flat: Record<string, string> = {};
+  if (Array.isArray(a)) for (const x of a) { if (x && typeof x === 'object') flat[String((x as { name?: unknown }).name ?? '')] = String((x as { value?: unknown }).value ?? ''); }
+  else if (a && typeof a === 'object') for (const [k, v] of Object.entries(a as Record<string, unknown>)) flat[k] = String(v);
+  delete flat[''];
+  return optionsText(flat);
+};
+---
+
+<PanelLayout title={`Pedido ${order.public_code}`} active="pedidos" back={{ href: `/panel/${tenant.slug}/pedidos`, label: 'Pedidos' }}>
+  {notice && <p class={notice[0] === 'ok' ? 'notice' : 'form-error'} role={notice[0] === 'ok' ? 'status' : 'alert'}>{notice[1]}</p>}
+
+  <div class="order-head">
+    <span class={`status status--${status}`}>{STATUS[status].label}</span>
+    <span class="panel__note">{dateTime(order.created_at)}</span>
+  </div>
+
+  <div class="order-layout">
+    <div class="order-main">
+      <section class="card-box" aria-labelledby="h-items">
+        <h2 id="h-items" class="panel__subtitle">Productos</h2>
+        <ul class="lines">
+          {items.map((i) => (
+            <li>
+              <span><strong>{i.quantity} ×</strong> {i.name_snapshot}{lineOptions(i.attributes_snapshot) && <small class="lines__opts">{lineOptions(i.attributes_snapshot)}</small>}</span>
+              <span>{formatUsd(i.line_total_usd)}</span>
+            </li>
+          ))}
+        </ul>
+        <p class="total"><span>Total</span><strong>{formatUsd(order.total_usd)}</strong></p>
+        {bs && <p class="panel__note">Equivale a {bs} (tasa {order.rate_bs_snapshot}{order.rate_source_snapshot ? ` · ${order.rate_source_snapshot}` : ''}).</p>}
+      </section>
+
+      {order.notes && (
+        <section class="card-box" aria-labelledby="h-notes">
+          <h2 id="h-notes" class="panel__subtitle">Notas del cliente</h2>
+          <p class="pre">{order.notes}</p>
+        </section>
+      )}
+    </div>
+
+    <div class="order-side">
+      <section class="card-box" aria-labelledby="h-client">
+        <h2 id="h-client" class="panel__subtitle">Cliente</h2>
+        <dl class="kv"><dt>Nombre</dt><dd>{order.customer_name}</dd><dt>Teléfono</dt><dd>{order.customer_phone ?? 'No indicó'}</dd></dl>
+        {wa
+          ? <a class="btn btn--secondary" href={wa} target="_blank" rel="noopener"><Icon name="whatsapp" size={18} /> Escribirle por WhatsApp<span class="visually-hidden"> (se abre en otra pestaña)</span></a>
+          : <p class="panel__note">No hay un teléfono válido para escribirle.</p>}
+      </section>
+
+      <section class="card-box" aria-labelledby="h-state">
+        <h2 id="h-state" class="panel__subtitle">Estado</h2>
+        {!primary && !cancel ? (
+          <p class="panel__note">Este pedido ya está cerrado.</p>
+        ) : (
+          <div class="actions">
+            {primary && (
+              <form method="post" action="/api/panel/order-status">
+                <input type="hidden" name="tenant" value={tenant.slug} /><input type="hidden" name="code" value={order.public_code} />
+                <input type="hidden" name="from" value={status} /><input type="hidden" name="to" value={primary} />
+                <button class="btn btn--primary" type="submit">{ACTION_LABEL[primary]}</button>
+              </form>
+            )}
+            {cancel && <button type="button" class="btn btn--ghost btn--danger-text" data-dialog-open="cancel">Cancelar pedido…</button>}
+          </div>
+        )}
+        <p class="panel__note">Al confirmar o cancelar, el sistema ajusta el inventario por ti.</p>
+      </section>
+
+      <section class="card-box" aria-labelledby="h-hist">
+        <h2 id="h-hist" class="panel__subtitle">Historial</h2>
+        <ol class="timeline">
+          <li><span>Pedido recibido</span><time datetime={order.created_at}>{dateTime(order.created_at)}</time></li>
+          {events.map((e) => <li><span>{label(e.from_status)} → <strong>{label(e.to_status)}</strong></span><time datetime={e.created_at}>{dateTime(e.created_at)}</time></li>)}
+        </ol>
+      </section>
+    </div>
+  </div>
+
+  {cancel && (
+    <Dialog id="cancel" title="¿Cancelar este pedido?">
+      <p>El pedido {order.public_code} de {order.customer_name} pasará a "Cancelado" y no se puede deshacer.</p>
+      <form method="post" action="/api/panel/order-status" class="dialog__actions">
+        <input type="hidden" name="tenant" value={tenant.slug} /><input type="hidden" name="code" value={order.public_code} />
+        <input type="hidden" name="from" value={status} /><input type="hidden" name="to" value="cancelled" />
+        <button type="button" class="btn btn--secondary" data-dialog-close>No, volver</button>
+        <button type="submit" class="btn btn--danger">Sí, cancelar pedido</button>
+      </form>
+    </Dialog>
+  )}
+</PanelLayout>

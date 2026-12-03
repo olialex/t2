@@ -1,0 +1,46 @@
+---
+import Icon from './Icon.astro';
+import { route } from '../../lib/routes.ts';
+import { formatUsd, formatBs, toNumber } from '../../lib/money.ts';
+import { needsChoices, offerOf, stockState, storageUrl } from '../../lib/catalog/product.ts';
+import { FEATURES } from '../../lib/config.ts';
+import type { Product } from '../../lib/catalog/types.ts';
+import type { StoreData } from '../../lib/store/load.ts';
+
+interface Props { product: Product; store: StoreData; priority?: boolean }
+const { product, store, priority = false } = Astro.props;
+const ctx = { slug: store.tenant.slug };
+const href = route(ctx, 'product', { slug: product.slug });
+const base = import.meta.env.PUBLIC_SUPABASE_URL;
+const src = storageUrl(base, product.images?.[0]?.path_thumb);
+const state = stockState(product.stock);
+const offer = state === 'out' ? null : offerOf(product);
+const price = toNumber(product.price_usd);
+const bs = store.showBs && store.rate ? formatBs(price * store.rate) : '';
+const desc = (product.description ?? '').replace(/\s+/g, ' ').trim().slice(0, 140);
+const choose = needsChoices(product.attributes);
+---
+<article class="card" data-state={state}>
+  {src ? (
+    <img class="card__img" src={src} alt="" width="400" height="400" loading={priority ? 'eager' : 'lazy'} fetchpriority={priority ? 'high' : undefined} decoding="async" />
+  ) : (
+    <div class="card__img card__img--empty" aria-hidden="true"><Icon name="package" size={36} /></div>
+  )}
+  {state === 'out' && <span class="badge badge--out">Agotado</span>}
+  {offer && <span class="badge badge--sale">Oferta −{offer.percent}%</span>}
+  <div class="card__body">
+    <h3 class="card__name"><a href={href}>{product.name}</a></h3>
+    <p class="card__price">
+      <span class="price">{formatUsd(price)}</span>
+      {offer && <s class="price-old"><span class="visually-hidden">Precio anterior: </span>{formatUsd(offer.regular)}</s>}
+    </p>
+    {bs && <p class="card__bs">{bs}</p>}
+    {desc && <p class="card__desc">{desc}</p>}
+    {state === 'low' && <p class="card__stock">Pocas unidades</p>}
+    {FEATURES.cart && state !== 'out' && (
+      choose
+        ? <a class="btn btn--secondary card__add" href={href}>Elegir opciones</a>
+        : <button type="button" class="btn btn--primary card__add" data-add data-id={product.id} data-slug={product.slug} data-name={product.name} data-price={price} data-image={src ?? ''} data-stock={product.stock ?? ''}>Agregar</button>
+    )}
+  </div>
+</article>

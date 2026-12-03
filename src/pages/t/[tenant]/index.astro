@@ -1,0 +1,101 @@
+---
+import StoreLayout from '../../../layouts/StoreLayout.astro';
+import Hero from '../../../components/store/Hero.astro';
+import ProductCard from '../../../components/store/ProductCard.astro';
+import { loadStore } from '../../../lib/store/load.ts';
+import { getCategories, getCategoryCovers, getFeatured, getNewest } from '../../../lib/catalog/queries.ts';
+import { buildTree } from '../../../lib/catalog/category-tree.ts';
+import { storageUrl } from '../../../lib/catalog/product.ts';
+import { memo, MEMO_TTL_MS } from '../../../lib/store/memo.ts';
+import { route } from '../../../lib/routes.ts';
+
+const tenant = Astro.locals.tenant!;
+const db = Astro.locals.supabase;
+const ctx = { slug: tenant.slug };
+
+// Todo lo público del inicio en una sola memoria de 30 s: una visita "caliente" no toca Supabase.
+const data = await memo(`home:${tenant.id}`, MEMO_TTL_MS, async () => {
+  const [store, categories, featured, newest] = await Promise.all([
+    loadStore(db, tenant),
+    getCategories(db, tenant.id),
+    getFeatured(db, tenant.id, 8),
+    getNewest(db, tenant.id, 8),
+  ]);
+  const covers = await getCategoryCovers(db, tenant.id, categories);
+  return { store, categories, featured, newest, covers };
+});
+const { store, categories, featured, newest, covers } = data;
+const roots = buildTree(categories).slice(0, 8);
+const visible = store.content.home.order.filter((s) => !store.content.home.hidden.includes(s));
+const featuredIds = new Set(featured.map((p) => p.id));
+const fresh = newest.filter((p) => !featuredIds.has(p.id)).slice(0, 8);
+const hero = store.content.hero ?? { eyebrow: '', title: tenant.name, subtitle: '', imageUrl: null, imageMobileUrl: null, buttons: [{ label: 'Ver catálogo', target: 'catalog', style: 'primary' as const }] };
+---
+
+<StoreLayout title={tenant.name} description={hero.subtitle} store={store} current="home">
+  <div class="container page home">
+    <Hero hero={hero} slug={tenant.slug} />
+
+    {visible.map((s) => (
+      <>
+        {s === 'categories' && roots.length > 0 && (
+          <section class="section" aria-labelledby="h-cats">
+            <h2 id="h-cats" class="section__title">Explora por categoría</h2>
+            <ul class="cat-grid">
+              {roots.map((c) => {
+                const src = storageUrl(import.meta.env.PUBLIC_SUPABASE_URL, covers.get(c.id));
+                return (
+                  <li>
+                    <a class="cat-tile" href={route(ctx, 'catalog', undefined, { cat: c.slug })}>
+                      <span class="cat-tile__media">{src && <img src={src} alt="" width="300" height="300" loading="lazy" decoding="async" />}</span>
+                      <span class="cat-tile__name">{c.name}</span>
+                    </a>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+    
+        )}
+        {s === 'featured' && featured.length > 0 && (
+          <section class="section" aria-labelledby="h-feat">
+            <div class="section__head">
+              <h2 id="h-feat" class="section__title">Destacados</h2>
+              <a class="section__more" href={route(ctx, 'catalog', undefined, { show: 'featured' })}>Ver todos</a>
+            </div>
+            <div class="grid">
+              {featured.map((p, i) => <ProductCard product={p} store={store} priority={i < 4 && !hero.imageUrl} />)}
+            </div>
+          </section>
+    
+        )}
+        {s === 'new' && fresh.length > 0 && (
+          <section class="section" aria-labelledby="h-new">
+            <div class="section__head">
+              <h2 id="h-new" class="section__title">Novedades</h2>
+              <a class="section__more" href={route(ctx, 'catalog', undefined, { sort: 'newest' })}>Ver todos</a>
+            </div>
+            <div class="grid">
+              {fresh.map((p) => <ProductCard product={p} store={store} />)}
+            </div>
+          </section>
+    
+        )}
+        {s === 'how' && (
+        <section class="section steps" aria-labelledby="h-how">
+          <h2 id="h-how" class="section__title">Cómo comprar</h2>
+          <ol class="steps__list">
+            <li><strong>Elige</strong> lo que te guste en el catálogo.</li>
+            <li><strong>Envía tu pedido</strong> por WhatsApp con un solo botón.</li>
+            <li><strong>Coordina</strong> el pago y la entrega directamente con la tienda.</li>
+          </ol>
+        </section>
+        )}
+      </>
+    ))}
+
+    {featured.length === 0 && fresh.length === 0 && roots.length === 0 && (
+      <p class="empty">Esta tienda aún no tiene productos publicados.</p>
+    )}
+  </div>
+</StoreLayout>

@@ -1,0 +1,39 @@
+---
+import PanelLayout from '../../../../layouts/PanelLayout.astro';
+import SectionTabs from '../../../../components/panel/SectionTabs.astro';
+import { appearanceTabs } from '../../../../components/panel/settingsTabs.ts';
+import { loadSettings } from '../../../../lib/panel/settings-data.ts';
+import { APPEARANCE_ERRORS, readTexts } from '../../../../lib/panel/appearance.ts';
+
+export const prerender = false;
+const tenant = Astro.locals.tenant!;
+const { row, failed } = await loadSettings(Astro.locals.supabase, tenant.id);
+const t = readTexts(row?.content);
+const socials = [...t.socials, ...Array.from({ length: Math.min(20, Math.max(3, t.socials.length + 1)) - t.socials.length }, () => ({ label: '', url: '' }))];
+const sp = Astro.url.searchParams;
+const error = APPEARANCE_ERRORS[sp.get('error') ?? ''] ?? '';
+---
+
+<PanelLayout title="Apariencia" active="apariencia">
+  <SectionTabs label="Secciones de apariencia" tabs={appearanceTabs(tenant.slug)} current="textos" />
+  {sp.get('ok') && <p class="notice" role="status">Cambios guardados. <a href={`/t/${tenant.slug}`} target="_blank" rel="noopener">Ver la tienda (se abre en otra pestaña)</a></p>}
+  {error && <p class="form-error" role="alert">{error}</p>}
+  {failed && <p class="form-error" role="alert">No se pudieron cargar los datos.</p>}
+
+  <form method="post" action="/api/panel/appearance" class="card-box pform pform--wide">
+    <input type="hidden" name="tenant" value={tenant.slug} /><input type="hidden" name="tab" value="textos" />
+    <div class="field"><label for="t-ann">Aviso en la parte de arriba <small>(vacío = no se muestra)</small></label><input id="t-ann" name="announcement" type="text" maxlength="140" value={t.announcement} placeholder="Envíos a toda Venezuela" /></div>
+    <div class="field"><label for="t-about">Texto del pie de página</label><textarea id="t-about" name="about" rows="3" maxlength="240">{t.about}</textarea></div>
+    <label class="check"><input type="checkbox" name="show_whatsapp" checked={t.showWhatsapp} /> Mostrar el botón de WhatsApp en el pie</label>
+    <fieldset class="field span-4">
+      <legend>Redes y enlaces (los vacíos se ignoran)</legend>
+      {socials.map((s, i) => (
+        <div class="swatch">
+          <input name="soc_label" type="text" maxlength="24" value={s.label} placeholder="Instagram" aria-label={`Nombre del enlace ${i + 1}`} />
+          <input name="soc_url" type="url" inputmode="url" value={s.url} placeholder="https://instagram.com/mitienda" aria-label={`Dirección del enlace ${i + 1}`} />
+        </div>
+      ))}
+    </fieldset>
+    <div><button type="submit" class="btn btn--primary">Guardar cambios</button></div>
+  </form>
+</PanelLayout>

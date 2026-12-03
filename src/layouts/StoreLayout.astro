@@ -1,0 +1,75 @@
+---
+import '../styles/store.css';
+import { DEFAULT_LOCALE } from '../lib/config.ts';
+import { route } from '../lib/routes.ts';
+import Announcement from '../components/store/Announcement.astro';
+import Header from '../components/store/Header.astro';
+import BottomNav from '../components/store/BottomNav.astro';
+import Footer from '../components/store/Footer.astro';
+import AssistantFab from '../components/store/AssistantFab.astro';
+import { FEATURES } from '../lib/config.ts';
+import MiniCart from '../components/store/MiniCart.astro';
+import { themeStyle } from '../lib/store/theme.ts';
+import { jsonLd, organizationLd } from '../lib/seo.ts';
+import type { StoreData } from '../lib/store/load.ts';
+
+interface Props {
+  title: string;
+  description?: string;
+  store: StoreData;
+  current?: string;
+  q?: string;
+  image?: string | null;
+  noindex?: boolean;
+}
+const { title, description = '', store, current = '', q = '', image = null, noindex = false } = Astro.props;
+const canonical = new URL(Astro.url.pathname, Astro.url.origin).href;
+const orgJson = current === 'home' && !noindex
+  ? jsonLd(organizationLd({
+      name: store.tenant.name,
+      url: canonical,
+      sameAs: store.content.footer.socials.map((s) => s.url),
+      phone: store.whatsapp ? store.whatsapp.replace(/\D+/g, '') : null,
+    }))
+  : '';
+---
+
+<!doctype html>
+<html lang={DEFAULT_LOCALE} style={themeStyle(store.theme)} data-radius={store.theme.radius} data-card={store.theme.card} data-ratio={store.theme.ratio}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    {description && <meta name="description" content={description} />}
+    {noindex && <meta name="robots" content="noindex" />}
+    <link rel="canonical" href={canonical} />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:locale" content="es_VE" />
+    <meta name="twitter:card" content={image ? 'summary_large_image' : 'summary'} />
+    <meta property="og:site_name" content={store.tenant.name} />
+    <meta property="og:title" content={title} />
+    {description && <meta property="og:description" content={description} />}
+    {image && <meta property="og:image" content={image} />}
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700&display=swap" media="print" onload="this.media='all'" />
+    {orgJson && <script type="application/ld+json" set:html={orgJson} is:inline />}
+  </head>
+  <body class="has-bottomnav" data-tenant={store.tenant.slug} data-cart-href={route({ slug: store.tenant.slug }, 'cart')}>
+    <a class="skip-link" href="#contenido">Saltar al contenido</a>
+    <Announcement text={store.content.announcement} />
+    <Header store={store} current={current} q={q} />
+    <main id="contenido">
+      <slot />
+    </main>
+    <Footer store={store} />
+    <BottomNav store={store} current={current} />
+    {store.aiOn && current !== 'cart' && <AssistantFab store={store} />}
+    {FEATURES.cart && current !== 'cart' && <MiniCart store={store} />}
+    <div class="toast-region" role="status" aria-live="polite"></div>
+    <script>
+      import '../scripts/store.ts';
+    </script>
+  </body>
+</html>

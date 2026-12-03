@@ -1,0 +1,48 @@
+---
+import PanelLayout from '../../../layouts/PanelLayout.astro';
+import Icon from '../../../components/store/Icon.astro';
+import { homeTasks } from '../../../lib/panel/orders-data.ts';
+import { loadSummary, change } from '../../../lib/panel/analytics-data.ts';
+import { formatUsd } from '../../../lib/money.ts';
+
+export const prerender = false;
+const tenant = Astro.locals.tenant!;
+const base = `/panel/${tenant.slug}`;
+const [t, { summary: s }] = await Promise.all([homeTasks(Astro.locals.supabase, tenant.id), loadSummary(Astro.locals.supabase, tenant.id, 30)]);
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const tasks = [
+  t.pending > 0 && { href: `${base}/pedidos`, tone: 'warn', title: plural(t.pending, 'pedido por confirmar', 'pedidos por confirmar'), hint: 'Respóndeles pronto para no perder la venta.' },
+  t.soldOut > 0 && { href: `${base}/productos?estado=agotados`, tone: 'bad', title: plural(t.soldOut, 'producto agotado', 'productos agotados'), hint: 'Tus clientes los ven como "Agotado".' },
+  t.lowStock > 0 && { href: `${base}/productos?estado=pocas`, tone: 'warn', title: plural(t.lowStock, 'producto con pocas unidades', 'productos con pocas unidades'), hint: 'Quedan 5 o menos.' },
+].filter(Boolean) as Array<{ href: string; tone: string; title: string; hint: string }>;
+---
+
+<PanelLayout title="Inicio" active="inicio" badges={{ pedidos: t.pending }}>
+  {tasks.length === 0 ? (
+    <div class="card-box empty-box">
+      <p class="empty__title">Todo al día</p>
+      <p>No tienes pedidos por confirmar ni productos agotados.</p>
+      <a class="btn btn--secondary" href={`/t/${tenant.slug}`} target="_blank" rel="noopener">Ver mi tienda <Icon name="external" size={16} /></a>
+    </div>
+  ) : (
+    <section aria-labelledby="h-tasks">
+      <h2 id="h-tasks" class="panel__subtitle">Qué atender ahora</h2>
+      <ul class="tasks">
+        {tasks.map((x) => (
+          <li><a class={`task task--${x.tone}`} href={x.href}><span class="task__title">{x.title}</span><span class="task__hint">{x.hint}</span></a></li>
+        ))}
+      </ul>
+    </section>
+  )}
+  {s && (
+    <section aria-labelledby="h-stats">
+      <h2 id="h-stats" class="panel__subtitle">Últimos 30 días</h2>
+      <ul class="kpis">
+        <li class="kpi"><span class="kpi__label">Visitantes</span><strong class="kpi__value">{s.totals.visitors}</strong><span class="kpi__change">{change(s.totals.visitors, s.prev.visitors).text} <span class="visually-hidden">frente al período anterior</span></span></li>
+        <li class="kpi"><span class="kpi__label">Pedidos</span><strong class="kpi__value">{s.orders.count}</strong><span class="kpi__change">{change(s.orders.count, s.orders.prevCount).text} <span class="visually-hidden">frente al período anterior</span></span></li>
+        <li class="kpi"><span class="kpi__label">Ventas (USD)</span><strong class="kpi__value">{formatUsd(s.orders.revenue)}</strong></li>
+      </ul>
+      <p><a href={`${base}/estadisticas`}>Ver estadísticas completas</a></p>
+    </section>
+  )}
+</PanelLayout>

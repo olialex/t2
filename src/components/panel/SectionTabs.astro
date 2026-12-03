@@ -1,0 +1,8 @@
+---
+// Pestañas de una sección del panel (Ajustes o Apariencia). Cada pestaña es una página con su propia URL.
+interface Props { label: string; tabs: Array<{ id: string; label: string; href: string }>; current: string }
+const { label, tabs, current } = Astro.props;
+---
+<nav class="tabs" aria-label={label}>
+  <ul>{tabs.map((t) => <li><a href={t.href} aria-current={current === t.id ? 'page' : undefined}>{t.label}</a></li>)}</ul>
+</nav>

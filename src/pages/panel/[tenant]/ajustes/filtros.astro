@@ -1,0 +1,56 @@
+---
+import PanelLayout from '../../../../layouts/PanelLayout.astro';
+import SectionTabs from '../../../../components/panel/SectionTabs.astro';
+import { settingsTabs } from '../../../../components/panel/settingsTabs.ts';
+import { loadSettings } from '../../../../lib/panel/settings-data.ts';
+import { SETTINGS_ERRORS } from '../../../../lib/panel/settings.ts';
+import { readFilters } from '../../../../lib/panel/store-config.ts';
+import { getCategories, getCollections, getFacets } from '../../../../lib/catalog/queries.ts';
+
+export const prerender = false;
+const tenant = Astro.locals.tenant!;
+if (Astro.locals.role === 'staff') return Astro.redirect(`/panel/${tenant.slug}/pedidos`);
+const db = Astro.locals.supabase;
+const [{ row, failed }, cats, cols, facets] = await Promise.all([loadSettings(db, tenant.id), getCategories(db, tenant.id), getCollections(db, tenant.id), getFacets(db, tenant.id)]);
+const cfg = readFilters(row?.content);
+const GROUPS: Array<[string, string]> = [['cats', 'Categorías'], ['cols', 'Colecciones'], ['show', 'Mostrar (ofertas, destacados…)'], ['price', 'Precio'], ['stock', 'Disponibilidad']];
+const lc = (s: string) => s.toLowerCase();
+const hiddenOpt = new Set(cfg.hiddenOptions.map(lc));
+const sp = Astro.url.searchParams;
+const error = SETTINGS_ERRORS[sp.get('error') ?? ''] ?? '';
+---
+
+<PanelLayout title="Ajustes" active="ajustes">
+  <SectionTabs label="Secciones de ajustes" tabs={settingsTabs(tenant.slug)} current="filtros" />
+  {sp.get('ok') && <p class="notice" role="status">Cambios guardados.</p>}
+  {error && <p class="form-error" role="alert">{error}</p>}
+  {failed && <p class="form-error" role="alert">No se pudieron cargar los ajustes.</p>}
+  <p class="panel__note">Marca lo que quieres que tus clientes vean como filtro en el catálogo. Lo desmarcado se oculta (los productos siguen ahí).</p>
+
+  <form method="post" action="/api/panel/settings" class="card-box pform pform--wide">
+    <input type="hidden" name="tenant" value={tenant.slug} /><input type="hidden" name="tab" value="filtros" />
+    <fieldset class="field">
+      <legend>Grupos de filtros</legend>
+      {GROUPS.map(([key, label]) => <label class="check"><input type="checkbox" name="group" value={key} checked={!cfg.hiddenGroups.includes(key)} /> {label}</label>)}
+    </fieldset>
+    {cats.length > 0 && (
+      <fieldset class="field">
+        <legend>Categorías visibles</legend>
+        {cats.map((c) => <><input type="hidden" name="cat_all" value={c.slug} /><label class="check"><input type="checkbox" name="cat" value={c.slug} checked={!cfg.hiddenCats.includes(c.slug)} /> {c.name}</label></>)}
+      </fieldset>
+    )}
+    {cols.length > 0 && (
+      <fieldset class="field">
+        <legend>Colecciones visibles</legend>
+        {cols.map((c) => <><input type="hidden" name="col_all" value={c.slug} /><label class="check"><input type="checkbox" name="col" value={c.slug} checked={!cfg.hiddenCols.includes(c.slug)} /> {c.name}</label></>)}
+      </fieldset>
+    )}
+    {facets.options.length > 0 && (
+      <fieldset class="field">
+        <legend>Filtros de opciones (talla, color…)</legend>
+        {facets.options.map((o) => <><input type="hidden" name="opt_all" value={o.name} /><label class="check"><input type="checkbox" name="opt" value={o.name} checked={!hiddenOpt.has(lc(o.name))} /> {o.name}</label></>)}
+      </fieldset>
+    )}
+    <div><button type="submit" class="btn btn--primary">Guardar cambios</button></div>
+  </form>
+</PanelLayout>

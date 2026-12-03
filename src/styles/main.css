@@ -1,0 +1,3 @@
+/* Hoja completa (panel, inicio de sesión, kit): la tienda + el panel. */
+@import './store.css';
+@import './components/panel.css';

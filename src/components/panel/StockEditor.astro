@@ -1,0 +1,22 @@
+---
+// Existencias de un producto con − / + y "Guardar". Con permiso: edita; sin permiso: solo muestra.
+interface Props { tenant: string; id: string; name: string; stock: number | null; canEdit: boolean; back?: 'productos' | 'inventario' }
+const { tenant, id, name, stock, canEdit, back = 'inventario' } = Astro.props;
+const label = stock === null ? 'Sin límite' : String(stock);
+---
+{canEdit ? (
+  <form class="stock" method="post" action="/api/panel/stock" data-stock-form>
+    <input type="hidden" name="tenant" value={tenant} />
+    <input type="hidden" name="product_id" value={id} />
+    <input type="hidden" name="back" value={back} />
+    <div class="stepper">
+      <button type="button" class="btn btn--secondary btn--icon" data-step="-1" aria-label={`Restar una unidad a ${name}`}>−</button>
+      <input class="stepper__input" type="text" name="stock" inputmode="numeric" pattern="[0-9]*" maxlength="7" autocomplete="off" value={stock ?? ''} placeholder="—" aria-label={`Existencias de ${name}`} data-saved={stock ?? ''} />
+      <button type="button" class="btn btn--secondary btn--icon" data-step="1" aria-label={`Sumar una unidad a ${name}`}>+</button>
+    </div>
+    <button class="btn btn--primary" type="submit" disabled data-save>Guardar</button>
+    <span class="stock__msg" role="status" aria-live="polite" data-msg></span>
+  </form>
+) : (
+  <p class="stock stock--ro"><span class="panel__note">Existencias</span> <strong>{label}</strong></p>
+)}

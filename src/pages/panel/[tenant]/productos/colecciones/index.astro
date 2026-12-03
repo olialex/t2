@@ -1,0 +1,62 @@
+---
+import PanelLayout from '../../../../../layouts/PanelLayout.astro';
+import ProductTabs from '../../../../../components/panel/ProductTabs.astro';
+import DeleteDialog from '../../../../../components/panel/DeleteDialog.astro';
+import { listCollections } from '../../../../../lib/panel/collections-data.ts';
+import { COLLECTION_ERRORS, MAX_COLLECTIONS } from '../../../../../lib/panel/collections.ts';
+
+export const prerender = false;
+const tenant = Astro.locals.tenant!;
+if (Astro.locals.role === 'staff') return Astro.redirect(`/panel/${tenant.slug}/pedidos`);
+const base = `/panel/${tenant.slug}/productos/colecciones`;
+const { rows, counts, missing } = await listCollections(Astro.locals.supabase, tenant.id);
+const sp = Astro.url.searchParams;
+const okMsg = { guardada: 'Cambios guardados.', borrada: 'Colección eliminada. Sus productos siguen en tu catálogo.' }[sp.get('ok') ?? ''] ?? '';
+const error = COLLECTION_ERRORS[sp.get('error') ?? ''] ?? '';
+const noun = (n: number) => `${n} producto${n === 1 ? '' : 's'}`;
+---
+
+<PanelLayout title="Productos" active="productos">
+  <ProductTabs slug={tenant.slug} current="colecciones" />
+  {okMsg && <p class="notice" role="status">{okMsg}</p>}
+  {(error || missing) && <p class="form-error" role="alert">{missing ? COLLECTION_ERRORS.migracion : error}</p>}
+
+  <p class="panel__note">Una colección es un grupo que armas a mano (por ejemplo "Juvenil" o "Regalos"). Un producto puede estar en varias, y en la tienda se puede filtrar por ellas. Las categorías son aparte.</p>
+
+  {!missing && (
+    <section class="card-box" aria-labelledby="h-new">
+      <h2 id="h-new" class="panel__subtitle">Nueva colección</h2>
+      <form class="inline-form" method="post" action="/api/panel/collection">
+        <input type="hidden" name="tenant" value={tenant.slug} /><input type="hidden" name="action" value="create" />
+        <div class="field field--grow"><label for="c-name">Nombre</label><input id="c-name" name="name" type="text" required maxlength="60" placeholder="Ej.: Juvenil" /></div>
+        <button class="btn btn--primary" type="submit" disabled={rows.length >= MAX_COLLECTIONS}>Crear y elegir productos</button>
+      </form>
+    </section>
+  )}
+
+  {!missing && rows.length === 0 ? (
+    <div class="card-box empty-box"><p class="empty__title">Aún no tienes colecciones</p><p>Crea la primera arriba.</p></div>
+  ) : (
+    <ul class="cats">
+      {rows.map((c) => (
+        <li class="cat"><div class="cat__row">
+          <div class="cat__name"><a class="cat__link" href={`${base}/${c.id}`}><strong>{c.name}</strong></a><span class="panel__note">{noun(counts.get(c.id) ?? 0)}</span>{!c.is_active && <span class="status status--confirmed">Oculta</span>}</div>
+          <div class="cat__actions">
+            <a class="btn btn--secondary" href={`${base}/${c.id}`} aria-label={`Elegir los productos de ${c.name}`}>Productos</a>
+            <form method="post" action="/api/panel/collection"><input type="hidden" name="tenant" value={tenant.slug} /><input type="hidden" name="action" value="visibility" /><input type="hidden" name="id" value={c.id} /><input type="hidden" name="to" value={c.is_active ? '0' : '1'} />
+              <button class="btn btn--secondary" type="submit" aria-label={`${c.is_active ? 'Ocultar' : 'Mostrar'} ${c.name}`}>{c.is_active ? 'Ocultar' : 'Mostrar'}</button></form>
+            <button type="button" class="btn btn--ghost btn--danger-text" data-dialog-open="del-col" data-fill-dialog="del-col" data-fill-id={c.id} data-fill-name={c.name} aria-label={`Eliminar ${c.name}`}>Eliminar</button>
+          </div>
+          <details class="cat__edit"><summary>Cambiar nombre</summary>
+            <form class="inline-form" method="post" action="/api/panel/collection">
+              <input type="hidden" name="tenant" value={tenant.slug} /><input type="hidden" name="action" value="rename" /><input type="hidden" name="id" value={c.id} />
+              <div class="field field--grow"><label for={`r-${c.id}`}>Nombre</label><input id={`r-${c.id}`} name="name" type="text" required maxlength="60" value={c.name} /></div>
+              <button class="btn btn--primary" type="submit">Guardar</button>
+            </form></details>
+        </div></li>
+      ))}
+    </ul>
+  )}
+
+  <DeleteDialog id="del-col" title="¿Eliminar esta colección?" action="/api/panel/collection" tenant={tenant.slug} confirm="Sí, eliminar" note="Los productos NO se borran: solo dejan de estar en ella." />
+</PanelLayout>

@@ -1,0 +1,50 @@
+---
+import PanelLayout from '../../../../layouts/PanelLayout.astro';
+import SectionTabs from '../../../../components/panel/SectionTabs.astro';
+import { settingsTabs } from '../../../../components/panel/settingsTabs.ts';
+import { loadSettings } from '../../../../lib/panel/settings-data.ts';
+import { phoneForInput, SETTINGS_ERRORS } from '../../../../lib/panel/settings.ts';
+
+export const prerender = false;
+const tenant = Astro.locals.tenant!;
+if (Astro.locals.role === 'staff') return Astro.redirect(`/panel/${tenant.slug}/pedidos`);
+const { row, failed } = await loadSettings(Astro.locals.supabase, tenant.id);
+const sp = Astro.url.searchParams;
+const error = SETTINGS_ERRORS[sp.get('error') ?? ''] ?? '';
+const manual = row?.rate_mode === 'manual';
+---
+
+<PanelLayout title="Ajustes" active="ajustes">
+  <SectionTabs label="Secciones de ajustes" tabs={settingsTabs(tenant.slug)} current="negocio" />
+  {sp.get('ok') && <p class="notice" role="status">Cambios guardados.</p>}
+  {error && <p class="form-error" role="alert">{error}</p>}
+  {failed && <p class="form-error" role="alert">No se pudieron cargar los ajustes.</p>}
+
+  <form method="post" action="/api/panel/settings" class="card-box pform pform--wide">
+    <input type="hidden" name="tenant" value={tenant.slug} /><input type="hidden" name="tab" value="negocio" />
+    <div class="field">
+      <label for="s-wa">WhatsApp donde recibes los pedidos</label>
+      <input id="s-wa" name="whatsapp" type="tel" inputmode="tel" autocomplete="tel" placeholder="0412 555 1234" value={phoneForInput(row?.whatsapp_number)} required aria-describedby="s-wa-h" />
+      <p class="field__hint" id="s-wa-h">Con el código de área. El +58 se agrega solo.</p>
+    </div>
+    <div class="field">
+      <label class="check"><input type="checkbox" name="show_bs" checked={row?.show_bs !== false} /> Mostrar precios también en bolívares</label>
+    </div>
+    <fieldset class="field span-4">
+      <legend>Tasa de cambio (Bs por dólar)</legend>
+      <label class="check"><input type="radio" name="rate_mode" value="auto" checked={!manual} data-rate-mode /> Automática (la pone el sistema)</label>
+      <label class="check"><input type="radio" name="rate_mode" value="manual" checked={manual} data-rate-mode /> La escribo yo</label>
+      <div class="field" data-manual-rate hidden={!manual}>
+        <label for="s-rate">Tasa que usarás</label>
+        <input id="s-rate" name="manual_rate" type="text" inputmode="decimal" placeholder="54,50" value={row?.manual_rate != null ? String(row.manual_rate).replace('.', ',') : ''} />
+      </div>
+    </fieldset>
+    <div><button type="submit" class="btn btn--primary">Guardar cambios</button></div>
+  </form>
+  <script>
+    // Mejora opcional: muestra el campo de tasa solo si eliges "La escribo yo". Sin JavaScript el campo siempre se ve.
+    const box = document.querySelector<HTMLElement>('[data-manual-rate]');
+    const sync = () => { if (box) box.hidden = !document.querySelector<HTMLInputElement>('[data-rate-mode][value="manual"]')?.checked; };
+    document.querySelectorAll('[data-rate-mode]').forEach((r) => r.addEventListener('change', sync));
+  </script>
+</PanelLayout>

@@ -1,0 +1,44 @@
+---
+// Asistente de compras. NO carga nada hasta el primer clic: el botón es HTML y el chat (src/scripts/assistant.ts)
+// se importa con import() cuando la persona lo abre. Sin JavaScript el botón no aparece.
+import Dialog from '../ui/Dialog.astro';
+import Icon from './Icon.astro';
+import type { StoreData } from '../../lib/store/load.ts';
+
+interface Props { store: StoreData }
+const { store } = Astro.props;
+const chips = ['¿Qué productos tienen?', 'Muéstrame lo más económico', '¿Cómo hago mi pedido?'];
+---
+<button type="button" class="assistant-fab" data-assistant-open hidden aria-haspopup="dialog">
+  <Icon name="sparkles" size={20} /><span>Asistente</span>
+</button>
+
+<Dialog id="assistant" title="Asistente de compras" variant="side">
+  <div class="assistant" data-assistant data-endpoint="/api/assistant" data-tenant={store.tenant.slug}>
+    <div class="assistant__log" role="log" aria-live="polite" aria-relevant="additions" aria-label="Conversación" data-log>
+      <p class="assistant__msg assistant__msg--bot">Hola, soy el asistente de {store.tenant.name}. Pregúntame por productos, precios o cómo pedir. Por tu privacidad, no escribas datos personales.</p>
+    </div>
+    <ul class="assistant__chips" aria-label="Preguntas sugeridas">
+      {chips.map((c) => <li><button type="button" class="chip" data-chip={c}>{c}</button></li>)}
+    </ul>
+    <form class="assistant__form" data-form>
+      <label class="visually-hidden" for="assistant-input">Tu mensaje</label>
+      <input id="assistant-input" name="message" type="text" maxlength="600" autocomplete="off" placeholder="Escribe tu pregunta" data-input required />
+      <button type="submit" class="btn btn--primary" data-send>Enviar</button>
+    </form>
+  </div>
+</Dialog>
+
+<script>
+  const fab = document.querySelector<HTMLButtonElement>('[data-assistant-open]');
+  const dlg = document.getElementById('assistant');
+  if (fab && dlg instanceof HTMLDialogElement) {
+    fab.hidden = false;
+    let ready: Promise<void> | null = null;
+    fab.addEventListener('click', () => {
+      dlg.showModal();
+      ready ??= import('../../scripts/assistant.ts').then((m) => m.mountAssistant(dlg.querySelector<HTMLElement>('[data-assistant]')!));
+      void ready.then(() => dlg.querySelector<HTMLInputElement>('[data-input]')?.focus());
+    });
+  }
+</script>

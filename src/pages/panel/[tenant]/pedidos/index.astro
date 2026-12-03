@@ -1,0 +1,87 @@
+---
+import PanelLayout from '../../../../layouts/PanelLayout.astro';
+import { listOrders, orderCounts } from '../../../../lib/panel/orders-data.ts';
+import { PAGE_SIZE, STATUS, STATUS_ORDER, orderHref, parseOrderFilters, relativeTime, dateTime } from '../../../../lib/panel/orders.ts';
+import { formatUsd } from '../../../../lib/money.ts';
+
+export const prerender = false;
+const tenant = Astro.locals.tenant!;
+const db = Astro.locals.supabase;
+const base = `/panel/${tenant.slug}/pedidos`;
+const f = parseOrderFilters(Astro.url.searchParams);
+
+const [{ rows, total, failed }, counts] = await Promise.all([listOrders(db, tenant.id, f), orderCounts(db, tenant.id)]);
+const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+const href = (over: Parameters<typeof orderHref>[1]) => orderHref(base, over, f);
+const open = (code: string) => `${base}/${encodeURIComponent(code)}`;
+const emptyText = f.q
+  ? `No hay pedidos "${STATUS[f.status].tab.toLowerCase()}" que coincidan con "${f.q}".`
+  : f.status === 'pending'
+    ? 'No tienes pedidos por confirmar. Cuando un cliente envíe su pedido desde la tienda, aparecerá aquí.'
+    : `No hay pedidos ${STATUS[f.status].tab.toLowerCase()}.`;
+---
+
+<PanelLayout title="Pedidos" active="pedidos" badges={{ pedidos: counts.pending }}>
+  <form class="searchbar" method="get" action={base} role="search">
+    {f.status !== 'pending' && <input type="hidden" name="estado" value={f.status} />}
+    <label class="visually-hidden" for="o-q">Buscar pedidos</label>
+    <input id="o-q" type="search" name="q" value={f.q} placeholder="Código, nombre o teléfono" maxlength="40" />
+    <button class="btn btn--secondary" type="submit">Buscar</button>
+  </form>
+
+  <nav class="tabs" aria-label="Estado de los pedidos">
+    <ul>
+      {STATUS_ORDER.map((s) => (
+        <li>
+          <a href={href({ status: s, q: f.q })} aria-current={f.status === s ? 'page' : undefined}>
+            {STATUS[s].tab} <span class="count" data-tab-count={s}>{counts[s]}</span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  </nav>
+
+  {failed && <p class="form-error" role="alert">No pudimos cargar los pedidos. Recarga la página en unos segundos.</p>}
+
+  {!failed && rows.length === 0 ? (
+    <div class="card-box empty-box"><p>{emptyText}</p>{f.q && <a href={href({ q: '' })}>Quitar la búsqueda</a>}</div>
+  ) : (
+    <>
+      <ul class="order-cards">
+        {rows.map((o) => (
+          <li>
+            <a class="order-card" href={open(o.public_code)}>
+              <span class="order-card__top"><strong>{o.customer_name}</strong><strong>{formatUsd(o.total_usd)}</strong></span>
+              <span class="order-card__meta">{o.public_code} · {relativeTime(o.created_at)}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+      <div class="table-wrap">
+        <table class="table">
+          <caption class="visually-hidden">Pedidos {STATUS[f.status].tab.toLowerCase()}</caption>
+          <thead><tr><th scope="col">Pedido</th><th scope="col">Cliente</th><th scope="col">Teléfono</th><th scope="col" class="num">Total</th><th scope="col">Fecha</th></tr></thead>
+          <tbody>
+            {rows.map((o) => (
+              <tr>
+                <th scope="row"><a href={open(o.public_code)}>{o.public_code}</a></th>
+                <td>{o.customer_name}</td>
+                <td>{o.customer_phone ?? '—'}</td>
+                <td class="num">{formatUsd(o.total_usd)}</td>
+                <td><time datetime={o.created_at} title={dateTime(o.created_at)}>{relativeTime(o.created_at)}</time></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  )}
+
+  {pages > 1 && (
+    <nav class="pager" aria-label="Páginas">
+      {f.page > 1 ? <a class="btn btn--secondary" href={href({ page: f.page - 1 })} rel="prev">Anterior</a> : <span />}
+      <span class="panel__note">Página {f.page} de {pages} · {total} pedidos</span>
+      {f.page < pages ? <a class="btn btn--secondary" href={href({ page: f.page + 1 })} rel="next">Siguiente</a> : <span />}
+    </nav>
+  )}
+</PanelLayout>

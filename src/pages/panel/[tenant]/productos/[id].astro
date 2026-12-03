@@ -1,0 +1,59 @@
+---
+import PanelLayout from '../../../../layouts/PanelLayout.astro';
+import ProductForm from '../../../../components/panel/ProductForm.astro';
+import Dialog from '../../../../components/ui/Dialog.astro';
+import { listCollections, productCollectionIds } from '../../../../lib/panel/collections-data.ts';
+import { getAllCategories, getProductForEdit } from '../../../../lib/panel/products-data.ts';
+import { buildTree } from '../../../../lib/catalog/category-tree.ts';
+import { PRODUCT_ERRORS, isUuid } from '../../../../lib/panel/products.ts';
+
+export const prerender = false;
+const tenant = Astro.locals.tenant!;
+const base = `/panel/${tenant.slug}/productos`;
+const id = Astro.params.id ?? '';
+if (!isUuid(id)) return new Response('Producto no encontrado', { status: 404 });
+
+const db = Astro.locals.supabase;
+const [found, cats, cols, memberOf] = await Promise.all([getProductForEdit(db, tenant.id, id), getAllCategories(db, tenant.id), listCollections(db, tenant.id), productCollectionIds(db, tenant.id, id)]);
+if (!found) return new Response('Producto no encontrado', { status: 404 });
+const { product, images } = found;
+const tree = buildTree(cats);
+
+const sp = Astro.url.searchParams;
+const okMsg = { creado: 'Producto creado. Ahora puedes agregarle fotos.', guardado: 'Cambios guardados.' }[sp.get('ok') ?? ''] ?? '';
+const error = PRODUCT_ERRORS[sp.get('error') ?? ''] ?? '';
+---
+
+<PanelLayout title={product.name} active="productos" back={{ href: base, label: 'Productos' }}>
+  {okMsg && <p class="notice" role="status">{okMsg}</p>}
+  {error && <p class="form-error" role="alert">{error}</p>}
+  <ProductForm tenant={tenant.slug} tree={tree} product={product} images={images} collections={cols.rows} memberOf={memberOf} cancelHref={base} />
+
+  <section class="card-box danger-zone" aria-labelledby="s-del">
+    <h2 id="s-del" class="panel__subtitle">Eliminar producto</h2>
+    <p class="panel__note">Si ya tiene pedidos no se puede borrar: ocúltalo desmarcando "Visible en la tienda".</p>
+    <button type="button" class="btn btn--ghost btn--danger-text" data-dialog-open="delete">Eliminar este producto…</button>
+  </section>
+
+  <Dialog id="delete" title="¿Eliminar este producto?">
+    <p>Se borrará "{product.name}" y sus fotos. No se puede deshacer.</p>
+    <form method="post" action="/api/panel/product" class="dialog__actions">
+      <input type="hidden" name="tenant" value={tenant.slug} /><input type="hidden" name="action" value="delete" /><input type="hidden" name="id" value={product.id} />
+      <button type="button" class="btn btn--secondary" data-dialog-close>No, volver</button>
+      <button type="submit" class="btn btn--danger">Sí, eliminar</button>
+    </form>
+  </Dialog>
+
+  <Dialog id="del-photo" title="¿Quitar esta foto?">
+    <p>La foto se borra del producto. No se puede deshacer.</p>
+    <div class="dialog__actions">
+      <button type="button" class="btn btn--secondary" data-dialog-close>No, volver</button>
+      <button type="button" class="btn btn--danger" data-confirm-yes>Sí, quitar</button>
+    </div>
+  </Dialog>
+</PanelLayout>
+
+<script>
+  import '../../../../scripts/product-form.ts';
+  import '../../../../scripts/product-images.ts';
+</script>

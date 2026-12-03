@@ -1,0 +1,44 @@
+@layer components {
+  /* Botón flotante: sobre la barra inferior en móvil; no tapa el botón de comprar de la página de producto */
+  .assistant-fab {
+    position: fixed; inset-inline-end: var(--space-3); bottom: calc(var(--bottomnav-h) + var(--space-3) + env(safe-area-inset-bottom));
+    z-index: var(--z-sticky); display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--tap); padding-inline: var(--space-4);
+    border: 0; border-radius: 999px; background: var(--color-brand); color: var(--color-on-brand); font-weight: 700; box-shadow: var(--shadow); cursor: pointer;
+  }
+  .assistant-fab[hidden] { display: none; }
+  .assistant-fab:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 3px; }
+
+  .assistant { display: flex; flex-direction: column; gap: var(--space-3); min-height: 0; }
+  .assistant__log { display: flex; flex-direction: column; gap: var(--space-2); overflow-y: auto; overscroll-behavior: contain; max-height: 55dvh; padding-block: var(--space-1); }
+  .assistant__msg { max-width: 92%; padding: var(--space-2) var(--space-3); border-radius: var(--radius); white-space: pre-line; overflow-wrap: anywhere; }
+  .assistant__msg--bot { align-self: flex-start; background: var(--color-surface-muted); }
+  .assistant__msg--me { align-self: flex-end; background: var(--color-brand); color: var(--color-on-brand); }
+  .assistant__msg--wait, .assistant__msg--note { align-self: flex-start; color: var(--color-muted); font-size: var(--text-sm); }
+  .assistant__msg--error { align-self: flex-start; background: var(--color-surface); border: 1px solid var(--color-border-strong); }
+  .assistant__chips { display: flex; flex-wrap: wrap; gap: var(--space-2); list-style: none; padding: 0; margin: 0; }
+  .assistant__chips[hidden] { display: none; }
+  .assistant__form { display: flex; gap: var(--space-2); }
+  .assistant__form input { flex: 1; min-width: 0; min-height: var(--tap); padding-inline: var(--space-3); border: 1px solid var(--color-border-strong); border-radius: var(--radius); background: var(--color-surface); color: var(--color-ink); }
+
+  .assistant__cards { display: grid; gap: var(--space-2); list-style: none; padding: 0; margin: 0; }
+  .acard { display: flex; gap: var(--space-3); align-items: center; padding: var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-surface); color: var(--color-ink); text-decoration: none; min-height: var(--tap); }
+  .acard:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+  .acard__img { width: 4rem; height: 4rem; object-fit: cover; border-radius: var(--radius-sm); background: var(--color-surface-muted); flex: none; }
+  .acard__body { display: grid; gap: 2px; min-width: 0; }
+  .acard__name { font-weight: 600; overflow-wrap: anywhere; }
+  .acard__price { font-weight: 700; }
+  .acard__regular { color: var(--color-muted); font-weight: 400; }
+  .acard__tag { color: var(--color-muted); font-size: var(--text-sm); }
+
+  .assistant__table { overflow-x: auto; }
+  .assistant__table table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
+  .assistant__table caption { text-align: start; font-weight: 700; padding-block: var(--space-1); }
+  .assistant__table th, .assistant__table td { text-align: start; padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--color-border); }
+
+  /* En el panel el chat ocupa la página */
+  .assistant--page .assistant__log { max-height: 60dvh; min-height: 14rem; padding: var(--space-3); background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius); }
+
+  @media (min-width: 768px) {
+    .assistant-fab { bottom: var(--space-5); inset-inline-end: var(--space-5); }
+  }
+}

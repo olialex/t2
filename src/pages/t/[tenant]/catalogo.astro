@@ -1,0 +1,133 @@
+---
+import StoreLayout from '../../../layouts/StoreLayout.astro';
+import ProductCard from '../../../components/store/ProductCard.astro';
+import FilterForm from '../../../components/store/FilterForm.astro';
+import Pagination from '../../../components/store/Pagination.astro';
+import Dialog from '../../../components/ui/Dialog.astro';
+import Icon from '../../../components/store/Icon.astro';
+import { loadStore } from '../../../lib/store/load.ts';
+import { getCategories, getCollections, getFacets, searchCatalog, PAGE_SIZE } from '../../../lib/catalog/queries.ts';
+import { buildTree, withCounts, breadcrumb } from '../../../lib/catalog/category-tree.ts';
+import { parseFilters, activeCount, activeChips, filtersHref, SORTS } from '../../../lib/catalog/filters.ts';
+import { applyFilterConfig } from '../../../lib/catalog/filter-config.ts';
+import { route } from '../../../lib/routes.ts';
+
+const tenant = Astro.locals.tenant!;
+const db = Astro.locals.supabase;
+const ctx = { slug: tenant.slug };
+const base = route(ctx, 'catalog');
+
+const f = parseFilters(Astro.url.searchParams);
+const [store, categories, collections, facets] = await Promise.all([
+  loadStore(db, tenant),
+  getCategories(db, tenant.id),
+  getCollections(db, tenant.id),
+  getFacets(db, tenant.id),
+]);
+const result = await searchCatalog(db, tenant.id, f, categories, collections, PAGE_SIZE);
+
+const tree = buildTree(categories);
+const counted = withCounts(tree, facets.categories);
+const countOf = new Map(facets.collections.map((c) => [c.id, c.count]));
+const colsCounted = collections.map((c) => ({ ...c, count: countOf.get(c.id) ?? 0 })).filter((c) => c.count > 0);
+const view = applyFilterConfig(store.content.filters, { cats: categories, cols: colsCounted, options: facets.options }, f);
+
+const nameOf = (kind: 'cat' | 'col', slug: string): string => {
+  const list: Array<{ slug: string; name: string }> = kind === 'cat' ? categories : collections;
+  return list.find((x) => x.slug === slug)?.name ?? slug;
+};
+const chips = activeChips(f, nameOf);
+const n = activeCount(f);
+
+// Título y migas: si hay una sola categoría elegida, se muestra su ruta (padre › hija)
+const crumbs = f.cats.length === 1 ? breadcrumb(tree, f.cats[0]!) : [];
+const title = crumbs.length ? crumbs[crumbs.length - 1]!.name : f.q ? `Resultados para “${f.q}”` : 'Catálogo';
+
+// Para el selector de orden: conserva el resto de filtros como campos ocultos
+const keep = [...new URL(filtersHref('/x', { ...f, sort: 'default', page: 1 }), 'http://x').searchParams];
+const filtersProps = { slug: tenant.slug, f, tree: counted, collections: colsCounted, facets, view };
+---
+
+<StoreLayout title={`${title} · ${tenant.name}`} store={store} current="catalog" q={f.q}>
+  <div class="container page catalog">
+    {crumbs.length > 0 && (
+      <nav class="breadcrumb" aria-label="Ruta">
+        <ol>
+          <li><a href={base}>Catálogo</a></li>
+          {crumbs.map((c, i) => (
+            <li>{i === crumbs.length - 1 ? <span aria-current="page">{c.name}</span> : <a href={route(ctx, 'catalog', undefined, { cat: c.slug })}>{c.name}</a>}</li>
+          ))}
+        </ol>
+      </nav>
+    )}
+
+    <h1 class="catalog__title">{title}</h1>
+
+    {crumbs.length === 1 && crumbs[0]!.children.length > 0 && (
+      <ul class="subcats" aria-label="Subcategorías">
+        {crumbs[0]!.children.map((c) => <li><a class="chip" href={route(ctx, 'catalog', undefined, { cat: c.slug })}>{c.name}</a></li>)}
+      </ul>
+    )}
+
+    <div class="catalog__layout" data-filters={view.any ? 'on' : 'off'}>
+      {view.any && (
+        <aside class="catalog__sidebar" aria-label="Filtros">
+          <h2 class="catalog__sidebar-title">Filtros</h2>
+          <FilterForm {...filtersProps} idp="d" />
+        </aside>
+      )}
+
+      <section class="catalog__results" aria-label="Resultados">
+        <div class="toolbar">
+          {view.any && (
+            <button type="button" class="btn btn--secondary toolbar__filters" data-dialog-open="filters-dialog">
+              <Icon name="filter" size={18} /> Filtros{n > 0 ? ` (${n})` : ''}
+            </button>
+          )}
+          <p class="toolbar__count" role="status" data-search-q={f.q && f.page === 1 ? f.q : undefined} data-search-count={result.total}>{result.total} {result.total === 1 ? 'producto' : 'productos'}</p>
+          <form class="toolbar__sort" action={base} method="get">
+            {keep.map(([k, v]) => <input type="hidden" name={k} value={v} />)}
+            <label for="sort">Ordenar por</label>
+            <select id="sort" name="sort">
+              {Object.entries(SORTS).map(([key, label]) => <option value={key} selected={f.sort === key}>{label}</option>)}
+            </select>
+            <noscript><button type="submit" class="btn btn--secondary">Ordenar</button></noscript>
+          </form>
+        </div>
+
+        {chips.length > 0 && (
+          <ul class="chips" aria-label="Filtros activos">
+            {chips.map((c) => (
+              <li><a class="chip chip--active" href={filtersHref(base, c.remove)} aria-label={`Quitar filtro: ${c.label}`}>{c.label} <Icon name="close" size={14} /></a></li>
+            ))}
+            <li><a class="chips__clear" href={f.q ? route(ctx, 'catalog', undefined, { q: f.q }) : base}>Limpiar todo</a></li>
+          </ul>
+        )}
+
+        {result.products.length > 0 ? (
+          <div class="grid">
+            {result.products.map((p, i) => <ProductCard product={p} store={store} priority={i < 4} />)}
+          </div>
+        ) : (
+          <div class="empty">
+            <p class="empty__title">No encontramos productos con esos filtros.</p>
+            <p>Prueba quitando alguno o busca con otras palabras.</p>
+            {n > 0 && <a class="btn btn--primary" href={base}>Quitar todos los filtros</a>}
+          </div>
+        )}
+
+        <Pagination base={base} f={f} total={result.total} pageSize={PAGE_SIZE} />
+      </section>
+    </div>
+  </div>
+
+  {view.any && (
+    <Dialog id="filters-dialog" title="Filtros" variant="sheet">
+      <FilterForm {...filtersProps} idp="m" />
+    </Dialog>
+  )}
+</StoreLayout>
+
+<script>
+  import '../../../scripts/catalog-live.ts';
+</script>

@@ -1,0 +1,20 @@
+---
+import Dialog from '../ui/Dialog.astro';
+import { route } from '../../lib/routes.ts';
+import type { StoreData } from '../../lib/store/load.ts';
+
+interface Props { store: StoreData }
+const { store } = Astro.props;
+---
+<Dialog id="mini-cart" title="Tu carrito" variant="side">
+  <div class="mini">
+    <p class="mini__note" data-mini-note role="status" hidden></p>
+    <ul class="mini__list" data-mini-list></ul>
+    <p class="mini__empty" data-mini-empty hidden>Tu carrito está vacío.</p>
+    <p class="mini__total" data-mini-total hidden>Subtotal: <strong data-mini-subtotal></strong></p>
+    <div class="mini__actions">
+      <button type="button" class="btn btn--secondary" data-dialog-close>Seguir comprando</button>
+      <a class="btn btn--primary" href={route({ slug: store.tenant.slug }, 'cart')} data-mini-checkout>Ver carrito y pedir</a>
+    </div>
+  </div>
+</Dialog>

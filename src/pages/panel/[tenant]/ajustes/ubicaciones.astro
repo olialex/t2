@@ -1,0 +1,41 @@
+---
+import PanelLayout from '../../../../layouts/PanelLayout.astro';
+import SectionTabs from '../../../../components/panel/SectionTabs.astro';
+import { settingsTabs } from '../../../../components/panel/settingsTabs.ts';
+import { loadSettings } from '../../../../lib/panel/settings-data.ts';
+import { SETTINGS_ERRORS } from '../../../../lib/panel/settings.ts';
+import { readLocations } from '../../../../lib/panel/store-config.ts';
+import { MAX_LOCATIONS } from '../../../../lib/store/locations.ts';
+
+export const prerender = false;
+const tenant = Astro.locals.tenant!;
+if (Astro.locals.role === 'staff') return Astro.redirect(`/panel/${tenant.slug}/pedidos`);
+const { row, failed } = await loadSettings(Astro.locals.supabase, tenant.id);
+const saved = readLocations(row?.content);
+// Siempre queda una fila vacía para agregar otra (hasta el máximo)
+const rows = [...saved, ...(saved.length < MAX_LOCATIONS ? [{ name: '', address: '', hours: '', mapUrl: '' }] : [])];
+const sp = Astro.url.searchParams;
+const error = SETTINGS_ERRORS[sp.get('error') ?? ''] ?? '';
+---
+
+<PanelLayout title="Ajustes" active="ajustes">
+  <SectionTabs label="Secciones de ajustes" tabs={settingsTabs(tenant.slug)} current="ubicaciones" />
+  {sp.get('ok') && <p class="notice" role="status">Cambios guardados.</p>}
+  {error && <p class="form-error" role="alert">{error}</p>}
+  {failed && <p class="form-error" role="alert">No se pudieron cargar los ajustes.</p>}
+  <p class="panel__note">Tiendas físicas o puntos de entrega. Se muestran en el pie de tu tienda, en "Dónde estamos". Para quitar una, deja su nombre y dirección vacíos.</p>
+
+  <form method="post" action="/api/panel/settings" class="card-box pform pform--wide">
+    <input type="hidden" name="tenant" value={tenant.slug} /><input type="hidden" name="tab" value="ubicaciones" />
+    {rows.map((l, i) => (
+      <fieldset class="field span-4 loc">
+        <legend>Ubicación {i + 1}{!l.name && !l.address ? ' (nueva)' : ''}</legend>
+        <div class="field"><label for={`l-n-${i}`}>Nombre</label><input id={`l-n-${i}`} name="loc_name" type="text" maxlength="60" value={l.name} placeholder="Tienda Centro" /></div>
+        <div class="field"><label for={`l-a-${i}`}>Dirección</label><input id={`l-a-${i}`} name="loc_address" type="text" maxlength="160" value={l.address} placeholder="Av. Principal, local 3" /></div>
+        <div class="field"><label for={`l-h-${i}`}>Horario <small>(opcional)</small></label><input id={`l-h-${i}`} name="loc_hours" type="text" maxlength="120" value={l.hours} placeholder="Lun a Sáb, 9 a 6" /></div>
+        <div class="field"><label for={`l-m-${i}`}>Enlace del mapa <small>(opcional, https)</small></label><input id={`l-m-${i}`} name="loc_map" type="url" inputmode="url" value={l.mapUrl} placeholder="https://maps.app.goo.gl/…" /></div>
+      </fieldset>
+    ))}
+    <div><button type="submit" class="btn btn--primary">Guardar cambios</button></div>
+  </form>
+</PanelLayout>

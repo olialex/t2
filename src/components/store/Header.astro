@@ -1,0 +1,54 @@
+---
+import Icon from './Icon.astro';
+import Dialog from '../ui/Dialog.astro';
+import { route } from '../../lib/routes.ts';
+import { FEATURES } from '../../lib/config.ts';
+import type { StoreData } from '../../lib/store/load.ts';
+
+interface Props { store: StoreData; current?: string; q?: string }
+const { store, current = '', q = '' } = Astro.props;
+const ctx = { slug: store.tenant.slug };
+const { brand } = store.content;
+const logo = brand.logoUrl ?? brand.logoMobileUrl;
+const nav = [
+  { key: 'home', label: 'Inicio', href: route(ctx, 'home') },
+  { key: 'catalog', label: 'Catálogo', href: route(ctx, 'catalog') },
+];
+---
+<header class="site-header">
+  <div class="container header__row">
+    <a class="brand" href={route(ctx, 'home')}>
+      {logo && <img class="brand__logo" src={logo} alt={brand.showName ? '' : store.tenant.name} height="40" />}
+      {(!logo || brand.showName) && <span class="brand__name">{store.tenant.name}</span>}
+    </a>
+
+    <nav class="header__nav" aria-label="Principal">
+      <ul>
+        {nav.map((n) => (
+          <li><a href={n.href} aria-current={current === n.key ? 'page' : undefined}>{n.label}</a></li>
+        ))}
+      </ul>
+    </nav>
+
+    <!-- Buscador: visible desde tablet. En móvil se busca desde la barra inferior (sin botones repetidos). -->
+    <form class="header__search" role="search" action={route(ctx, 'catalog')} method="get">
+      <label class="visually-hidden" for="header-q">Buscar productos</label>
+      <input id="header-q" type="search" name="q" value={q} placeholder="Buscar productos" autocomplete="off" maxlength="60" />
+      <button type="submit" class="btn btn--primary btn--icon" aria-label="Buscar"><Icon name="search" /></button>
+    </form>
+
+    {FEATURES.cart && (
+      <a class="btn btn--ghost btn--icon header__cart" href={route(ctx, 'cart')} aria-label="Carrito" data-cart-link>
+        <Icon name="cart" /><span class="header__count" data-cart-count hidden>0</span>
+      </a>
+    )}
+  </div>
+</header>
+
+<Dialog id="search-dialog" title="Buscar" variant="sheet">
+  <form class="search-form" role="search" action={route(ctx, 'catalog')} method="get">
+    <label class="visually-hidden" for="dialog-q">Buscar productos</label>
+    <input id="dialog-q" type="search" name="q" value={q} placeholder="¿Qué estás buscando?" autocomplete="off" maxlength="60" autofocus />
+    <button type="submit" class="btn btn--primary">Buscar</button>
+  </form>
+</Dialog>

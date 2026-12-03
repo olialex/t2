@@ -1,0 +1,30 @@
+---
+import { targetHref } from '../../lib/catalog/targets.ts';
+import type { StoreContent } from '../../lib/store/content.ts';
+
+interface Props { hero: NonNullable<StoreContent['hero']>; slug: string }
+const { hero, slug } = Astro.props;
+const ctx = { slug };
+---
+<section class="hero" aria-labelledby="hero-title">
+  {hero.imageUrl && (
+    <div class="hero__media">
+      <picture>
+        {hero.imageMobileUrl && <source media="(min-width: 768px)" srcset={hero.imageUrl} />}
+        <img src={hero.imageMobileUrl ?? hero.imageUrl} alt="" width="1200" height="900" fetchpriority="high" decoding="async" />
+      </picture>
+    </div>
+  )}
+  <div class="hero__text">
+    {hero.eyebrow && <p class="hero__eyebrow">{hero.eyebrow}</p>}
+    <h1 id="hero-title" class="hero__title">{hero.title}</h1>
+    {hero.subtitle && <p class="hero__subtitle">{hero.subtitle}</p>}
+    {hero.buttons.length > 0 && (
+      <div class="hero__actions">
+        {hero.buttons.map((b) => (
+          <a class:list={['btn', b.style === 'primary' ? 'btn--primary' : 'btn--secondary']} href={targetHref(ctx, b.target)}>{b.label}</a>
+        ))}
+      </div>
+    )}
+  </div>
+</section>

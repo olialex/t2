@@ -1,0 +1,215 @@
+---
+import StoreLayout from '../../../../layouts/StoreLayout.astro';
+import Dialog from '../../../../components/ui/Dialog.astro';
+import ProductCard from '../../../../components/store/ProductCard.astro';
+import Icon from '../../../../components/store/Icon.astro';
+import { loadStore } from '../../../../lib/store/load.ts';
+import { getCategories, getProductBySlug, getRelated } from '../../../../lib/catalog/queries.ts';
+import { buildTree, breadcrumbById } from '../../../../lib/catalog/category-tree.ts';
+import { buyerFields, offerOf, specFields, stockState, storageUrl } from '../../../../lib/catalog/product.ts';
+import { formatBs, formatUsd, toNumber } from '../../../../lib/money.ts';
+import { route } from '../../../../lib/routes.ts';
+import { breadcrumbLd, jsonLd } from '../../../../lib/seo.ts';
+
+const tenant = Astro.locals.tenant!;
+const db = Astro.locals.supabase;
+const ctx = { slug: tenant.slug };
+const slug = Astro.params.slug ?? '';
+if (!/^[a-z0-9-]{1,120}$/.test(slug)) return new Response('Producto no encontrado', { status: 404 });
+
+const [store, product, categories] = await Promise.all([
+  loadStore(db, tenant),
+  getProductBySlug(db, tenant.id, slug),
+  getCategories(db, tenant.id),
+]);
+if (!product) return new Response('Producto no encontrado', { status: 404 });
+
+const crumbs = breadcrumbById(buildTree(categories), product.category_id);
+const related = product.category_id ? await getRelated(db, tenant.id, product.category_id, product.id, 4) : [];
+
+const base = import.meta.env.PUBLIC_SUPABASE_URL;
+const images = (product.images ?? []).slice(0, 8).map((im) => ({
+  full: storageUrl(base, im.path_full ?? im.path_thumb),
+  thumb: storageUrl(base, im.path_thumb ?? im.path_full),
+  alt: im.alt || product.name,
+})).filter((im) => im.full && im.thumb) as Array<{ full: string; thumb: string; alt: string }>;
+
+const state = stockState(product.stock);
+const offer = state === 'out' ? null : offerOf(product);
+const price = toNumber(product.price_usd);
+const bs = store.showBs && store.rate ? formatBs(price * store.rate) : '';
+const fields = buyerFields(product.attributes);
+const specs = specFields(product.attributes);
+const maxQty = product.stock === null ? 99 : Math.max(1, Math.min(99, product.stock));
+
+const wa = (store.whatsapp ?? '').replace(/\D+/g, '');
+const askUrl = /^\d{7,15}$/.test(wa) ? `https://wa.me/${wa}?text=${encodeURIComponent(`Hola, ¿cuándo tendrán disponible "${product.name}"?`)}` : null;
+
+const description = (product.description ?? '').replace(/\s+/g, ' ').trim();
+const ld = {
+  '@context': 'https://schema.org', '@type': 'Product', name: product.name,
+  ...(description ? { description: description.slice(0, 300) } : {}),
+  ...(images[0] ? { image: images.map((i) => i.full) } : {}),
+  offers: { '@type': 'Offer', priceCurrency: 'USD', price: price.toFixed(2), availability: state === 'out' ? 'https://schema.org/OutOfStock' : 'https://schema.org/InStock' },
+};
+const abs = (path: string) => new URL(path, Astro.url.origin).href;
+const ldJson = jsonLd(ld);
+const crumbJson = jsonLd(breadcrumbLd([
+  { name: tenant.name, url: abs(route(ctx, 'home')) },
+  { name: 'Catálogo', url: abs(route(ctx, 'catalog')) },
+  ...crumbs.map((c) => ({ name: c.name, url: abs(route(ctx, 'catalog', undefined, { cat: c.slug })) })),
+  { name: product.name, url: abs(route(ctx, 'product', { slug: product.slug })) },
+]));
+---
+
+<StoreLayout title={`${product.name} · ${tenant.name}`} description={description.slice(0, 160)} store={store} current="catalog" image={images[0]?.full ?? null}>
+  <script type="application/ld+json" set:html={ldJson} is:inline />
+  <script type="application/ld+json" set:html={crumbJson} is:inline />
+  <div class="container page product-page">
+    <nav class="breadcrumb" aria-label="Ruta">
+      <ol>
+        <li><a href={route(ctx, 'catalog')}>Catálogo</a></li>
+        {crumbs.map((c) => <li><a href={route(ctx, 'catalog', undefined, { cat: c.slug })}>{c.name}</a></li>)}
+        <li><span aria-current="page">{product.name}</span></li>
+      </ol>
+    </nav>
+
+    <div class="product" data-product data-id={product.id} data-slug={product.slug} data-name={product.name} data-price={price} data-image={images[0]?.thumb ?? ''} data-stock={product.stock ?? ''}>
+      <div class="product__gallery">
+        <div class="product__main">
+          {images[0] ? (
+            <a class="product__zoom" href={images[0].full} data-zoom aria-label="Ampliar foto" aria-haspopup="dialog">
+              <img src={images[0].full} alt={images[0].alt} width="800" height="800" fetchpriority="high" decoding="async" data-main-image />
+            </a>
+          ) : (
+            <span class="card__placeholder"><Icon name="package" size={64} /></span>
+          )}
+        </div>
+        {images.length > 1 && (
+          <ul class="product__thumbs" aria-label="Más fotos">
+            {images.map((im, i) => (
+              <li>
+                <a href={im.full} data-thumb data-full={im.full} data-alt={im.alt} aria-current={i === 0 ? 'true' : undefined} aria-label={`Ver foto ${i + 1} de ${images.length}`}>
+                  <img src={im.thumb} alt="" width="72" height="72" loading="lazy" />
+                </a>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <div class="product__info">
+        <h1 class="product__title">{product.name}</h1>
+
+        <p class="product__price">
+          <span class="price price--lg">{formatUsd(price)}</span>
+          {offer && <s class="price-old"><span class="visually-hidden">Precio anterior: </span>{formatUsd(offer.regular)}</s>}
+          {offer && <span class="badge badge--inline badge--sale">−{offer.percent}%</span>}
+        </p>
+        {bs && <p class="card__bs">{bs}</p>}
+        {offer?.endsAt && <p class="product__note">Oferta hasta el {new Date(offer.endsAt).toLocaleDateString('es-VE', { day: 'numeric', month: 'long' })}.</p>}
+
+        {state === 'out' ? (
+          <div class="product__soldout">
+            <p><strong>Agotado por ahora.</strong></p>
+            {askUrl && <a class="btn btn--secondary" href={askUrl} rel="noopener">Avisarme por WhatsApp</a>}
+          </div>
+        ) : (
+          <form class="buy" data-add-form novalidate={false}>
+            {state === 'low' && <p class="card__stock">Pocas unidades disponibles</p>}
+
+            {fields.map((f, i) => {
+              const required = f.required === true;
+              const mark = required ? <b aria-hidden="true"> *</b> : <small class="opt__hint"> (opcional)</small>;
+              if (f.kind === 'select') return (
+                <div class="field">
+                  <label for={`opt-${i}`}>{f.name}{mark}</label>
+                  <select id={`opt-${i}`} data-opt-name={f.name} required={required}>
+                    <option value="">Elige una opción</option>
+                    {(f.options ?? []).map((o) => <option value={o}>{o}</option>)}
+                  </select>
+                </div>
+              );
+              if (f.kind === 'radio') {
+                const sold = new Set((f.soldOut ?? []).map((s) => s.toLowerCase()));
+                const all = [...(f.options ?? []), ...(f.soldOut ?? [])];
+                return (
+                  <fieldset class="opt">
+                    <legend>{f.name}{mark}</legend>
+                    <div class="opt__choices">
+                      {all.map((o) => (
+                        <label class:list={['opt__choice', f.swatch && 'opt__choice--swatch']}>
+                          <input type="radio" name={`opt-${i}`} value={o} data-opt-name={f.name} required={required} disabled={sold.has(o.toLowerCase())} />
+                          {f.swatch && <span class="opt__dot" style={`background:${f.colors?.[o] ?? '#ccc'}`} aria-hidden="true"></span>}
+                          <span>{o}{sold.has(o.toLowerCase()) ? ' (agotado)' : ''}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </fieldset>
+                );
+              }
+              return (
+                <div class="field">
+                  <label for={`opt-${i}`}>{f.name}{mark}</label>
+                  <input id={`opt-${i}`} type="text" maxlength="60" data-opt-name={f.name} required={required} />
+                </div>
+              );
+            })}
+
+            <div class="buy__row">
+              <div class="qty" role="group" aria-label="Cantidad">
+                <button type="button" class="btn btn--secondary btn--icon" data-qty-dec aria-label="Menos unidades">−</button>
+                <input class="qty__input" type="number" inputmode="numeric" min="1" max={maxQty} value="1" data-qty aria-label="Cantidad" />
+                <button type="button" class="btn btn--secondary btn--icon" data-qty-inc aria-label="Más unidades">+</button>
+              </div>
+              <button type="submit" class="btn btn--primary buy__add">Agregar al carrito</button>
+            </div>
+            {fields.some((f) => f.required !== true) && <p class="product__note">Lo marcado como opcional puedes dejarlo vacío: se confirma por WhatsApp.</p>}
+          </form>
+        )}
+
+        {description && <section class="product__section" aria-labelledby="h-desc"><h2 id="h-desc">Descripción</h2><p class="product__desc">{product.description}</p></section>}
+
+        {specs.length > 0 && (
+          <section class="product__section" aria-labelledby="h-spec">
+            <h2 id="h-spec">Características</h2>
+            <dl class="specs">{specs.map((s) => <div><dt>{s.name}</dt><dd>{s.value}</dd></div>)}</dl>
+          </section>
+        )}
+      </div>
+    </div>
+
+    {images.length > 0 && (
+      <Dialog id="zoom-dialog" title="Foto del producto">
+        <div class="zoom">
+          <img class="zoom__img" alt="" data-zoom-img />
+          {images.length > 1 && (
+            <div class="zoom__nav">
+              <button type="button" class="btn btn--secondary" data-zoom-prev aria-label="Foto anterior">‹ Anterior</button>
+              <span data-zoom-count aria-live="polite"></span>
+              <button type="button" class="btn btn--secondary" data-zoom-next aria-label="Foto siguiente">Siguiente ›</button>
+            </div>
+          )}
+        </div>
+      </Dialog>
+    )}
+
+    {state !== 'out' && (
+      <div class="buybar" data-buybar hidden role="region" aria-label="Compra rápida">
+        <p class="buybar__info"><span class="buybar__name">{product.name}</span> <strong class="price">{formatUsd(price)}</strong></p>
+        <button type="button" class="btn btn--primary" data-buybar-add>Agregar al carrito</button>
+      </div>
+    )}
+
+    {related.length > 0 && (
+      <section class="section" aria-labelledby="h-rel">
+        <h2 id="h-rel" class="section__title">También te puede gustar</h2>
+        <div class="grid">{related.map((p) => <ProductCard product={p} store={store} />)}</div>
+      </section>
+    )}
+  </div>
+</StoreLayout>
+
+<script>
+  import '../../../../scripts/product.ts';
+</script>

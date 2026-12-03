@@ -1,0 +1,53 @@
+---
+import Icon from './Icon.astro';
+import { route } from '../../lib/routes.ts';
+import { BRAND_NAME } from '../../lib/config.ts';
+import type { StoreData } from '../../lib/store/load.ts';
+
+interface Props { store: StoreData }
+const { store } = Astro.props;
+const ctx = { slug: store.tenant.slug };
+const { footer, locations } = store.content;
+const wa = store.whatsapp ? store.whatsapp.replace(/\D+/g, '') : '';
+const waOk = /^\d{7,15}$/.test(wa) && footer.showWhatsapp;
+---
+<footer class="site-footer">
+  <div class="container footer__grid">
+    <div>
+      <p class="footer__title">{store.tenant.name}</p>
+      {footer.about && <p class="footer__text">{footer.about}</p>}
+    </div>
+    <nav aria-label="Pie de página">
+      <p class="footer__title">Tienda</p>
+      <ul class="footer__list">
+        <li><a href={route(ctx, 'home')}>Inicio</a></li>
+        <li><a href={route(ctx, 'catalog')}>Catálogo</a></li>
+      </ul>
+    </nav>
+    {(waOk || footer.socials.length > 0) && (
+      <div>
+        <p class="footer__title">Contacto</p>
+        <ul class="footer__list">
+          {waOk && <li><a href={`https://wa.me/${wa}`} rel="noopener"><Icon name="whatsapp" size={18} /> WhatsApp</a></li>}
+          {footer.socials.map((s) => <li><a href={s.url} rel="noopener noreferrer" target="_blank">{s.label}</a></li>)}
+        </ul>
+      </div>
+    )}
+    {locations.length > 0 && (
+      <div>
+        <p class="footer__title">Dónde estamos</p>
+        <ul class="footer__list footer__places">
+          {locations.map((l) => (
+            <li>
+              {l.name && <strong>{l.name}</strong>}
+              {l.address && <span>{l.address}</span>}
+              {l.hours && <span>{l.hours}</span>}
+              {l.mapUrl && <a href={l.mapUrl} target="_blank" rel="noopener noreferrer">Ver en el mapa<span class="visually-hidden"> de {l.name || l.address} (se abre en otra pestaña)</span></a>}
+            </li>
+          ))}
+        </ul>
+      </div>
+    )}
+  </div>
+  <div class="container footer__credit"><p>Hecho con {BRAND_NAME}</p></div>
+</footer>

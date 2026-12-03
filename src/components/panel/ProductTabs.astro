@@ -1,0 +1,15 @@
+---
+// Pestañas del área de Productos. "Características" (plantillas reutilizables) llegará más adelante.
+interface Props { slug: string; current: 'lista' | 'categorias' | 'colecciones' | 'ofertas' }
+const { slug, current } = Astro.props;
+const base = `/panel/${slug}/productos`;
+const tabs = [
+  { id: 'lista', label: 'Lista', href: base },
+  { id: 'categorias', label: 'Categorías', href: `${base}/categorias` },
+  { id: 'colecciones', label: 'Colecciones', href: `${base}/colecciones` },
+  { id: 'ofertas', label: 'Ofertas', href: `${base}/ofertas` },
+];
+---
+<nav class="tabs" aria-label="Secciones de productos">
+  <ul>{tabs.map((t) => <li><a href={t.href} aria-current={current === t.id ? 'page' : undefined}>{t.label}</a></li>)}</ul>
+</nav>

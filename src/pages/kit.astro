@@ -1,0 +1,29 @@
+---
+// Página temporal de verificación visual. Se elimina cuando la tienda esté completa.
+import BareLayout from '../layouts/BareLayout.astro';
+import Dialog from '../components/ui/Dialog.astro';
+import { route } from '../lib/routes.ts';
+import { formatUsd, formatBs } from '../lib/money.ts';
+const ctx = { slug: 'demo' };
+---
+
+<BareLayout title="Kit de diseño">
+  <h1 style="font-size: var(--text-3xl)">Kit de diseño</h1>
+  <p style="color: var(--color-muted); margin-block: var(--space-3)">
+    Ruta de ejemplo: <code>{route(ctx, 'product', { slug: 'camisa-azul' }, { cat: 'ropa' })}</code> · {formatUsd(12.5)} · {formatBs(1234.5)}
+  </p>
+  <div style="display:flex; flex-wrap:wrap; gap: var(--space-3); margin-block: var(--space-5)">
+    <button type="button" class="btn btn--primary">Primario</button>
+    <button type="button" class="btn btn--secondary">Secundario</button>
+    <button type="button" class="btn btn--ghost">Fantasma</button>
+    <button type="button" class="btn btn--danger">Peligro</button>
+  </div>
+  <div style="display:flex; flex-wrap:wrap; gap: var(--space-3)">
+    <button type="button" class="btn btn--secondary" data-dialog-open="d-center">Diálogo centro</button>
+    <button type="button" class="btn btn--secondary" data-dialog-open="d-sheet">Hoja inferior</button>
+    <button type="button" class="btn btn--secondary" data-dialog-open="d-side">Lateral</button>
+  </div>
+  <Dialog id="d-center" title="Diálogo centrado"><p>Escape cierra.</p></Dialog>
+  <Dialog id="d-sheet" title="Hoja inferior" variant="sheet"><p>En móvil sube desde abajo.</p></Dialog>
+  <Dialog id="d-side" title="Panel lateral" variant="side"><p>Pensado para el carrito.</p></Dialog>
+</BareLayout>

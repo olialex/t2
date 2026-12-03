@@ -1,0 +1,69 @@
+---
+import PanelLayout from '../../../../layouts/PanelLayout.astro';
+import SectionTabs from '../../../../components/panel/SectionTabs.astro';
+import { settingsTabs } from '../../../../components/panel/settingsTabs.ts';
+import { TEAM_ERRORS, parseMembers } from '../../../../lib/panel/team.ts';
+
+export const prerender = false;
+const tenant = Astro.locals.tenant!;
+if (Astro.locals.role === 'staff') return Astro.redirect(`/panel/${tenant.slug}/pedidos`);
+const { data, error: loadError } = await Astro.locals.supabase.rpc('team_list', { p_tenant_id: tenant.id });
+const members = parseMembers(data);
+const admins = members.filter((m) => m.role === 'admin');
+const staff = members.filter((m) => m.role === 'staff');
+const sp = Astro.url.searchParams;
+const error = TEAM_ERRORS[sp.get('error') ?? ''] ?? '';
+const ok = sp.get('ok') === 'quitado' ? 'Persona quitada del equipo.' : sp.get('ok') ? 'Cambios guardados.' : '';
+---
+
+<PanelLayout title="Ajustes" active="ajustes">
+  <SectionTabs label="Secciones de ajustes" tabs={settingsTabs(tenant.slug)} current="equipo" />
+  {ok && <p class="notice" role="status">{ok}</p>}
+  {error && <p class="form-error" role="alert">{error}</p>}
+  {loadError && <p class="form-error" role="alert">No se pudo cargar el equipo. Si es la primera vez, falta aplicar la migración de equipo en la base de datos.</p>}
+
+  <p class="panel__note">El personal puede ver y atender pedidos. Si le das permiso de existencias, también puede cambiar el inventario. La persona debe tener ya una cuenta creada.</p>
+
+  <section class="card-box" aria-labelledby="h-add">
+    <h2 id="h-add" class="panel__subtitle">Agregar personal</h2>
+    <form method="post" action="/api/panel/team" class="pform pform--wide">
+      <input type="hidden" name="tenant" value={tenant.slug} />
+      <div class="field"><label for="n-email">Correo de la persona</label><input id="n-email" name="email" type="email" autocomplete="off" maxlength="160" required placeholder="persona@correo.com" /></div>
+      <label class="check"><input type="checkbox" name="can_stock" /> Puede cambiar existencias</label>
+      <input type="hidden" name="status" value="active" />
+      <div><button type="submit" class="btn btn--primary">Agregar</button></div>
+    </form>
+  </section>
+
+  <section class="card-box" aria-labelledby="h-staff">
+    <h2 id="h-staff" class="panel__subtitle">Personal ({staff.length})</h2>
+    {staff.length === 0 ? <p>Todavía no has agregado personal.</p> : (
+      <ul class="team">
+        {staff.map((m, i) => (
+          <li class="team__row">
+            <form method="post" action="/api/panel/team" class="team__form">
+              <input type="hidden" name="tenant" value={tenant.slug} /><input type="hidden" name="email" value={m.email} />
+              <p class="team__email">{m.email}</p>
+              <div class="field"><label for={`st-${i}`}>Estado</label>
+                <select id={`st-${i}`} name="status"><option value="active" selected={m.status === 'active'}>Activo</option><option value="inactive" selected={m.status === 'inactive'}>Pausado (no puede entrar)</option></select></div>
+              <label class="check"><input type="checkbox" name="can_stock" checked={m.canStock} /> Puede cambiar existencias</label>
+              <button type="submit" class="btn btn--secondary">Guardar</button>
+            </form>
+            <form method="post" action="/api/panel/team">
+              <input type="hidden" name="tenant" value={tenant.slug} /><input type="hidden" name="action" value="remove" /><input type="hidden" name="user_id" value={m.userId} />
+              <button type="submit" class="btn btn--ghost" aria-label={`Quitar a ${m.email} del equipo`}>Quitar</button>
+            </form>
+          </li>
+        ))}
+      </ul>
+    )}
+  </section>
+
+  {admins.length > 0 && (
+    <section class="card-box" aria-labelledby="h-admins">
+      <h2 id="h-admins" class="panel__subtitle">Administradores</h2>
+      <ul class="plain-list">{admins.map((m) => <li>{m.email}{m.status === 'inactive' ? ' (pausado)' : ''}</li>)}</ul>
+      <p class="panel__note">Los administradores los gestiona el equipo de la plataforma.</p>
+    </section>
+  )}
+</PanelLayout>

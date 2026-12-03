@@ -1,0 +1,94 @@
+---
+import PanelLayout from '../../../layouts/PanelLayout.astro';
+import SectionTabs from '../../../components/panel/SectionTabs.astro';
+import { PERIODS, change, cleanPeriod, loadSummary, rate } from '../../../lib/panel/analytics-data.ts';
+import { formatUsd } from '../../../lib/money.ts';
+
+export const prerender = false;
+const tenant = Astro.locals.tenant!;
+const days = cleanPeriod(Astro.url.searchParams.get('dias'));
+const { summary: s, failed } = await loadSummary(Astro.locals.supabase, tenant.id, days);
+const base = `/panel/${tenant.slug}/estadisticas`;
+const maxDay = s ? Math.max(1, ...s.daily.map((d) => d.visits)) : 1;
+const kpis = s ? [
+  { label: 'Visitantes', value: String(s.totals.visitors), ch: change(s.totals.visitors, s.prev.visitors) },
+  { label: 'Productos vistos', value: String(s.totals.views), ch: change(s.totals.views, s.prev.views) },
+  { label: 'Agregados al carrito', value: String(s.totals.adds), ch: change(s.totals.adds, s.prev.adds) },
+  { label: 'Pedidos', value: String(s.orders.count), ch: change(s.orders.count, s.orders.prevCount) },
+  { label: 'Ventas (USD)', value: formatUsd(s.orders.revenue), ch: change(s.orders.revenue, s.orders.prevRevenue) },
+  { label: 'Pedidos por visitante', value: rate(s.orders.count, s.totals.visitors), ch: null },
+] : [];
+const deviceLabel: Record<string, string> = { mobile: 'Teléfono', tablet: 'Tableta', desktop: 'Computadora' };
+const devTotal = s ? Object.values(s.devices).reduce((a, b) => a + b, 0) : 0;
+---
+
+<PanelLayout title="Estadísticas" active="inicio">
+  <SectionTabs label="Período" tabs={PERIODS.map((p) => ({ id: `d${p}`, label: `Últimos ${p} días`, href: `${base}?dias=${p}` }))} current={`d${days}`} />
+  {failed && <p class="form-error" role="alert">No se pudieron cargar las estadísticas. Si es la primera vez, falta aplicar la migración de estadísticas en la base de datos.</p>}
+
+  {s && (
+    <>
+      <ul class="kpis">
+        {kpis.map((k) => (
+          <li class="kpi">
+            <span class="kpi__label">{k.label}</span>
+            <strong class="kpi__value">{k.value}</strong>
+            {k.ch && <span class={`kpi__change kpi__change--${k.ch.tone}`}>{k.ch.tone === 'up' ? '▲' : k.ch.tone === 'down' ? '▼' : '■'} {k.ch.text} <span class="visually-hidden">frente al período anterior</span></span>}
+          </li>
+        ))}
+      </ul>
+      <p class="panel__note">Sin cookies ni datos personales. No se cuenta a quien tiene activado "No rastrear". Los datos pueden tardar unos segundos en aparecer.</p>
+
+      <section class="card-box" aria-labelledby="h-daily">
+        <h2 id="h-daily" class="panel__subtitle">Visitas por día</h2>
+        <div class="table-scroll"><table class="table">
+          <caption class="visually-hidden">Visitas, productos vistos, agregados al carrito y pedidos por día</caption>
+          <thead><tr><th scope="col">Día</th><th scope="col">Visitas</th><th scope="col">Vistos</th><th scope="col">Carrito</th><th scope="col">Pedidos</th></tr></thead>
+          <tbody>
+            {[...s.daily].reverse().slice(0, 31).map((d) => (
+              <tr>
+                <th scope="row">{d.day.split('-').reverse().slice(0, 2).join('/')}</th>
+                <td><span class="bar" style={`width:${Math.round((d.visits / maxDay) * 100)}%`} aria-hidden="true"></span> {d.visits}</td>
+                <td>{d.views}</td><td>{d.adds}</td><td>{d.orders}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table></div>
+      </section>
+
+      <section class="card-box" aria-labelledby="h-prod">
+        <h2 id="h-prod" class="panel__subtitle">Productos con más movimiento</h2>
+        {s.products.length === 0 ? <p>Aún no hay datos de productos en este período.</p> : (
+          <div class="table-scroll"><table class="table">
+            <caption class="visually-hidden">Vistas, carritos y ventas por producto</caption>
+            <thead><tr><th scope="col">Producto</th><th scope="col">Vistas</th><th scope="col">Carrito</th><th scope="col">Vendidos</th><th scope="col">Ventas</th></tr></thead>
+            <tbody>{s.products.slice(0, 15).map((p) => <tr><th scope="row">{p.name}</th><td>{p.views}</td><td>{p.adds}</td><td>{p.sold}</td><td>{formatUsd(p.revenue)}</td></tr>)}</tbody>
+          </table></div>
+        )}
+      </section>
+
+      <section class="card-box" aria-labelledby="h-search">
+        <h2 id="h-search" class="panel__subtitle">Qué buscan tus clientes</h2>
+        {s.searches.length === 0 ? <p>Aún no hay búsquedas en este período.</p> : (
+          <>
+            <p class="panel__note">{s.totals.emptySearches > 0 ? `${s.totals.emptySearches} búsquedas no encontraron nada: es lo que podrías agregar a tu catálogo.` : 'Todas las búsquedas encontraron algo.'}</p>
+            <div class="table-scroll"><table class="table">
+              <caption class="visually-hidden">Búsquedas más frecuentes</caption>
+              <thead><tr><th scope="col">Búsqueda</th><th scope="col">Veces</th><th scope="col">Sin resultados</th></tr></thead>
+              <tbody>{s.searches.map((x) => <tr><th scope="row">{x.q}</th><td>{x.n}</td><td>{x.empty > 0 ? `${x.empty} (sin resultados)` : '—'}</td></tr>)}</tbody>
+            </table></div>
+          </>
+        )}
+      </section>
+
+      <section class="card-box" aria-labelledby="h-where">
+        <h2 id="h-where" class="panel__subtitle">Desde dónde llegan</h2>
+        <ul class="plain-list">
+          {Object.entries(s.devices).map(([k, n]) => <li>{deviceLabel[k] ?? k}: {n} ({rate(n, devTotal)})</li>)}
+          {s.referrers.map((r) => <li>{r.ref}: {r.n} visitas</li>)}
+        </ul>
+        {Object.keys(s.devices).length === 0 && s.referrers.length === 0 && <p>Aún no hay datos.</p>}
+      </section>
+    </>
+  )}
+</PanelLayout>

@@ -1,0 +1,5 @@
+---
+interface Props { text: string }
+const { text } = Astro.props;
+---
+{text && <div class="announcement" role="region" aria-label="Aviso"><p class="container">{text}</p></div>}

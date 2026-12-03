@@ -1,0 +1,94 @@
+---
+import PanelLayout from '../../../../layouts/PanelLayout.astro';
+import SectionTabs from '../../../../components/panel/SectionTabs.astro';
+import { appearanceTabs } from '../../../../components/panel/settingsTabs.ts';
+import { loadSettings } from '../../../../lib/panel/settings-data.ts';
+import { APPEARANCE_ERRORS } from '../../../../lib/panel/appearance.ts';
+import Icon from '../../../../components/store/Icon.astro';
+import { brandContrast, parseStoreTheme } from '../../../../lib/store/theme.ts';
+
+export const prerender = false;
+const tenant = Astro.locals.tenant!;
+const { row, failed } = await loadSettings(Astro.locals.supabase, tenant.id);
+const theme = parseStoreTheme(row?.theme);
+const brand = theme.brand ?? '#0e7065';
+const note = brandContrast(brand);
+const sp = Astro.url.searchParams;
+const error = APPEARANCE_ERRORS[sp.get('error') ?? ''] ?? '';
+---
+
+<PanelLayout title="Apariencia" active="apariencia">
+  <SectionTabs label="Secciones de apariencia" tabs={appearanceTabs(tenant.slug)} current="estilo" />
+  {sp.get('ok') && <p class="notice" role="status">Cambios guardados. <a href={`/t/${tenant.slug}`} target="_blank" rel="noopener">Ver la tienda (se abre en otra pestaña)</a></p>}
+  {error && <p class="form-error" role="alert">{error}</p>}
+  {failed && <p class="form-error" role="alert">No se pudieron cargar los datos.</p>}
+
+  <form method="post" action="/api/panel/appearance" class="card-box pform col-2" data-style-form>
+    <input type="hidden" name="tenant" value={tenant.slug} /><input type="hidden" name="tab" value="estilo" />
+    <div class="field">
+      <label for="e-brand">Color de la marca</label>
+      <div class="swatch">
+        <input id="e-brand-pick" type="color" value={brand} aria-label="Elegir color" data-color-pick />
+        <input id="e-brand" name="brand" type="text" value={brand} maxlength="7" autocomplete="off" spellcheck="false" aria-describedby="e-brand-h" data-color-text />
+      </div>
+      <p class="field__hint" id="e-brand-h">Se usa tal cual lo eliges. Solo cambia el color del texto encima (blanco o negro) para que se lea.</p>
+    </div>
+    <fieldset class="field">
+      <legend>Esquinas</legend>
+      <label class="check"><input type="radio" name="radius" value="soft" checked={theme.radius === 'soft'} /> Suaves (redondeadas)</label>
+      <label class="check"><input type="radio" name="radius" value="square" checked={theme.radius === 'square'} /> Rectas</label>
+    </fieldset>
+    <fieldset class="field">
+      <legend>Tarjetas de producto</legend>
+      <label class="check"><input type="radio" name="card" value="classic" checked={theme.card === 'classic'} /> Clásica (con borde)</label>
+      <label class="check"><input type="radio" name="card" value="clean" checked={theme.card === 'clean'} /> Limpia (sin borde, solo sombra)</label>
+    </fieldset>
+    <fieldset class="field">
+      <legend>Proporción de las fotos</legend>
+      <label class="check"><input type="radio" name="ratio" value="1:1" checked={theme.ratio === '1:1'} /> Cuadrada (1:1)</label>
+      <label class="check"><input type="radio" name="ratio" value="4:5" checked={theme.ratio === '4:5'} /> Vertical (4:5)</label>
+      <label class="check"><input type="radio" name="ratio" value="3:4" checked={theme.ratio === '3:4'} /> Más alta (3:4)</label>
+    </fieldset>
+    <div><button type="submit" class="btn btn--primary">Guardar cambios</button></div>
+  </form>
+
+  <aside class="col-2 style-preview" aria-labelledby="h-prev" data-style-preview data-radius={theme.radius} data-card={theme.card} data-ratio={theme.ratio} style={`--color-brand:${brand};--color-on-brand:${theme.onBrand ?? '#ffffff'}`}>
+    <h2 id="h-prev" class="panel__subtitle">Vista previa <small>(se actualiza mientras eliges)</small></h2>
+    <div class="grid">
+      {[['Producto de ejemplo', '$25,00', false], ['Con oferta', '$12,00', true]].map(([name, price, sale]) => (
+        <article class="card">
+          <div class="card__img card__img--empty" aria-hidden="true"><Icon name="package" size={48} /></div>
+          {sale && <span class="badge badge--sale">Oferta</span>}
+          <div class="card__body">
+            <h3 class="card__name"><span>{name}</span></h3>
+            <p class="card__price"><span class="price">{price}</span></p>
+            <p class="card__desc">Descripción corta del producto.</p>
+            <button type="button" class="btn btn--primary" tabindex="-1" aria-hidden="true">Agregar</button>
+          </div>
+        </article>
+      ))}
+    </div>
+  </aside>
+  <script>
+    import { cleanHex, cleanRatio, resolveBrand } from '../../../../lib/store/theme.ts';
+    const form = document.querySelector<HTMLFormElement>('[data-style-form]');
+    const prev = document.querySelector<HTMLElement>('[data-style-preview]');
+    const pick = document.querySelector<HTMLInputElement>('[data-color-pick]');
+    const text = document.querySelector<HTMLInputElement>('[data-color-text]');
+    // El selector de color y el campo de texto se mantienen iguales
+    pick?.addEventListener('input', () => { if (text) text.value = pick.value; });
+    text?.addEventListener('input', () => { const h = cleanHex(text.value); if (pick && h) pick.value = h; });
+    // Vista previa en vivo: usa las mismas reglas de la tienda (data-radius, data-card, data-ratio y colores)
+    function paint() {
+      if (!form || !prev) return;
+      const fd = new FormData(form);
+      prev.dataset.radius = fd.get('radius') === 'square' ? 'square' : 'soft';
+      prev.dataset.card = fd.get('card') === 'clean' ? 'clean' : 'classic';
+      prev.dataset.ratio = cleanRatio(fd.get('ratio'));
+      const hex = cleanHex(fd.get('brand'));
+      if (hex) { const r = resolveBrand(hex); prev.style.setProperty('--color-brand', r.brand); prev.style.setProperty('--color-on-brand', r.onBrand); }
+    }
+    form?.addEventListener('input', paint);
+    form?.addEventListener('change', paint);
+  </script>
+</PanelLayout>

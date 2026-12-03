@@ -1,0 +1,60 @@
+---
+import PanelLayout from '../../../layouts/PanelLayout.astro';
+import StockEditor from '../../../components/panel/StockEditor.astro';
+import { canAdjustStock, listInventory, recentStockMoves, STOCK_MESSAGES } from '../../../lib/panel/products-data.ts';
+import { formatUsd } from '../../../lib/money.ts';
+import { dateTime } from '../../../lib/panel/orders.ts';
+
+export const prerender = false;
+const tenant = Astro.locals.tenant!;
+const db = Astro.locals.supabase;
+const params = Astro.url.searchParams;
+const q = (params.get('q') ?? '').replace(/[^\p{L}\p{N} .#-]/gu, '').trim().slice(0, 40);
+const error = STOCK_MESSAGES[params.get('error') ?? ''] ?? '';
+const saved = params.get('ok') === 'stock';
+
+const [canEdit, products, moves] = await Promise.all([canAdjustStock(db, tenant.id), listInventory(db, tenant.id, q), recentStockMoves(db, tenant.id)]);
+const label = (n: number | null) => (n === null ? 'sin límite' : String(n));
+const nameOf = (p: { name: string } | { name: string }[] | null) => (Array.isArray(p) ? p[0]?.name : p?.name) ?? 'Producto';
+---
+
+<PanelLayout title="Inventario" active="inventario">
+  <form class="searchbar" method="get" role="search">
+    <label class="visually-hidden" for="i-q">Buscar producto</label>
+    <input id="i-q" type="search" name="q" value={q} placeholder="Buscar producto" maxlength="40" />
+    <button class="btn btn--secondary" type="submit">Buscar</button>
+  </form>
+
+  {!canEdit && <p class="notice notice--info" role="note">Estás en modo lectura: tu cuenta no tiene permiso para cambiar existencias. Si lo necesitas, pídeselo a quien administra la tienda.</p>}
+  {saved && <p class="notice" role="status">Existencias guardadas.</p>}
+  {error && <p class="form-error" role="alert">{error}</p>}
+
+  {products.length === 0 ? (
+    <div class="card-box empty-box"><p>No hay productos{q ? ' con ese nombre' : ''}.</p></div>
+  ) : (
+    <ul class="stock-list">
+      {products.map((p) => (
+        <li class="stock-row">
+          <div>
+            <p class="stock-row__name">{p.name}</p>
+            <p class="panel__note">{formatUsd(p.price_usd)}{!p.is_active ? ' · Oculto en la tienda' : ''}{canEdit && <> · Ahora: <span data-now>{label(p.stock)}</span></>}</p>
+          </div>
+          <StockEditor tenant={tenant.slug} id={p.id} name={p.name} stock={p.stock} canEdit={canEdit} />
+        </li>
+      ))}
+    </ul>
+  )}
+
+  {moves.length > 0 && (
+    <section class="card-box" aria-labelledby="h-moves">
+      <h2 id="h-moves" class="panel__subtitle">Últimos cambios</h2>
+      <ul class="moves">
+        {moves.map((m) => <li>{nameOf(m.products)}: {label(m.old_stock)} → <strong>{m.new_stock}</strong> <span class="panel__note">· {m.user_email ?? '—'} · {dateTime(m.created_at)}</span></li>)}
+      </ul>
+    </section>
+  )}
+</PanelLayout>
+
+<script>
+  import '../../../scripts/stock.ts';
+</script>

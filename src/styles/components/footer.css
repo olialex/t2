@@ -1,0 +1,15 @@
+@layer components {
+  .site-footer { margin-top: var(--space-8); background: var(--color-surface-muted); border-top: 1px solid var(--color-border); padding-block: var(--space-6) var(--space-4); }
+  .footer__grid { display: grid; gap: var(--space-5); }
+  .footer__title { font-weight: 700; margin-bottom: var(--space-2); }
+  .footer__text { color: var(--color-muted); max-width: 40ch; }
+  .footer__list { list-style: none; padding: 0; display: grid; gap: var(--space-1); }
+  .footer__list a { display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--tap); }
+  .footer__credit { margin-top: var(--space-5); padding-top: var(--space-3); border-top: 1px solid var(--color-border); color: var(--color-muted); font-size: var(--text-sm); }
+
+  @media (min-width: 1024px) {
+    .footer__grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-5) var(--space-4); }
+    .footer__grid > :first-child { grid-column: span 2; }
+  }
+  .footer__places li { display: grid; gap: var(--space-1); margin-bottom: var(--space-3); }
+}

@@ -1,0 +1,19 @@
+---
+// Selector de categoría con jerarquía (Padre › Hija). Las categorías con hijas se agrupan.
+import type { CategoryNode } from '../../lib/catalog/types.ts';
+interface Props { id: string; name: string; tree: CategoryNode[]; value?: string | null; valueKey?: 'id' | 'slug'; emptyLabel: string; required?: boolean }
+const { id, name, tree, value = '', valueKey = 'id', emptyLabel, required = false } = Astro.props;
+const v = (c: CategoryNode) => c[valueKey];
+const off = (c: CategoryNode) => (c.is_active ? '' : ' (oculta)');
+---
+<select id={id} name={name} required={required}>
+  <option value="">{emptyLabel}</option>
+  {tree.map((p) => p.children.length === 0 ? (
+    <option value={v(p)} selected={v(p) === value}>{p.name}{off(p)}</option>
+  ) : (
+    <optgroup label={p.name}>
+      <option value={v(p)} selected={v(p) === value}>{p.name} (en general){off(p)}</option>
+      {p.children.map((c) => <option value={v(c)} selected={v(c) === value}>{p.name} › {c.name}{off(c)}</option>)}
+    </optgroup>
+  ))}
+</select>

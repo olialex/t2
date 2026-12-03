@@ -1,0 +1,150 @@
+---
+import CategorySelect from './CategorySelect.astro';
+import Icon from '../store/Icon.astro';
+import type { CategoryNode, ProductImage } from '../../lib/catalog/types.ts';
+import type { PanelProduct } from '../../lib/panel/products-data.ts';
+import type { PanelCollection } from '../../lib/panel/collections-data.ts';
+import { MAX_IMAGES } from '../../lib/panel/products.ts';
+import { cleanFields } from '../../lib/panel/attributes.ts';
+import { storageUrl } from '../../lib/catalog/product.ts';
+import { formatUsd, toNumber } from '../../lib/money.ts';
+
+interface Props {
+  tenant: string;
+  tree: CategoryNode[];
+  product?: PanelProduct;
+  images?: Array<ProductImage & { id: string }>;
+  cancelHref: string;
+  collections?: PanelCollection[];
+  memberOf?: string[];
+}
+const { tenant, tree, product, images = [], cancelHref, collections = [], memberOf = [] } = Astro.props;
+const editing = !!product;
+const supa = import.meta.env.PUBLIC_SUPABASE_URL;
+const fields = cleanFields(product?.attributes?.fields ?? []);
+const attrsJson = JSON.stringify(fields);
+const price = product ? String(toNumber(product.price_usd)).replace('.', ',') : '';
+const firstThumb = storageUrl(supa, images[0]?.path_thumb);
+---
+<form class="pform" id="product-form" method="post" action="/api/panel/product" data-product-form>
+  <input type="hidden" name="tenant" value={tenant} />
+  <input type="hidden" name="action" value={editing ? 'update' : 'create'} />
+  {editing && <input type="hidden" name="id" value={product!.id} />}
+  <input type="hidden" name="attributes_json" value={attrsJson} data-attrs-json />
+
+  <div class="form-error" role="alert" tabindex="-1" data-form-errors hidden></div>
+
+  <div class="pform__grid">
+    <div class="pform__main">
+      <section class="card-box" aria-labelledby="s-basic">
+        <h2 id="s-basic" class="panel__subtitle">Básico</h2>
+        <div class="field">
+          <label for="f-name">Nombre <b aria-hidden="true">*</b></label>
+          <input id="f-name" name="name" type="text" required maxlength="120" value={product?.name ?? ''} data-preview-source="name" />
+        </div>
+        <div class="field">
+          <label for="f-price">Precio en dólares (USD) <b aria-hidden="true">*</b></label>
+          <input id="f-price" name="price_usd" type="text" inputmode="decimal" required pattern="[0-9]+([.,][0-9]{1,2})?" aria-describedby="f-price-h" value={price} data-preview-source="price" />
+          <p class="field__hint" id="f-price-h">Ejemplo: 12,50. En la tienda también se muestra en bolívares.</p>
+        </div>
+        <div class="field">
+          <label for="f-desc">Descripción</label>
+          <textarea id="f-desc" name="description" rows="4" maxlength="5000">{product?.description ?? ''}</textarea>
+        </div>
+        <div class="field">
+          <label for="f-cat">Categoría</label>
+          <CategorySelect id="f-cat" name="category_id" tree={tree} value={product?.category_id ?? ''} emptyLabel="Sin categoría" />
+        </div>
+        <label class="check"><input type="checkbox" name="is_active" checked={product ? product.is_active : true} /> <span>Visible en la tienda</span></label>
+      </section>
+
+      <section class="card-box" aria-labelledby="s-img">
+        <h2 id="s-img" class="panel__subtitle">Fotos</h2>
+        {!editing ? (
+          <p class="panel__note">Guarda el producto primero y aquí podrás agregar hasta {MAX_IMAGES} fotos.</p>
+        ) : (
+          <div data-images data-tenant={tenant} data-product={product!.id} data-max={MAX_IMAGES}>
+            <p class="panel__note">La primera foto es la principal. Hasta {MAX_IMAGES} fotos; las convertimos a un formato liviano automáticamente.</p>
+            <ul class="imgs" data-image-list>
+              {images.map((im, i) => (
+                <li class="img" data-id={im.id}>
+                  <img src={storageUrl(supa, im.path_thumb) ?? ''} alt="" width="96" height="96" />
+                  <div class="img__body">
+                    <label class="img__alt">Descripción de la foto {i + 1}<input type="text" maxlength="140" value={im.alt ?? ''} placeholder={product!.name} data-alt /></label>
+                    <div class="img__actions">
+                      {i === 0 ? <span class="status status--confirmed">Principal</span> : <button type="button" class="btn btn--secondary" data-act="primary" aria-label={`Hacer principal la foto ${i + 1}`}>Hacer principal</button>}
+                      <button type="button" class="btn btn--secondary btn--icon" data-act="up" aria-label={`Subir la foto ${i + 1}`} disabled={i === 0}>↑</button>
+                      <button type="button" class="btn btn--secondary btn--icon" data-act="down" aria-label={`Bajar la foto ${i + 1}`} disabled={i === images.length - 1}>↓</button>
+                      <button type="button" class="btn btn--ghost btn--danger-text" data-act="delete" aria-label={`Quitar la foto ${i + 1}`}>Quitar</button>
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <div class="img-add">
+              <label class="btn btn--secondary img-add__btn">
+                <Icon name="plus" size={18} /> Agregar fotos
+                <input class="visually-hidden" type="file" accept="image/jpeg,image/png,image/webp" multiple data-file />
+              </label>
+              <p class="panel__note" role="status" aria-live="polite" data-status></p>
+            </div>
+          </div>
+        )}
+      </section>
+
+      <section class="card-box" aria-labelledby="s-inv">
+        <h2 id="s-inv" class="panel__subtitle">Inventario</h2>
+        <div class="field">
+          <label for="f-stock">Existencias</label>
+          <input id="f-stock" name="stock" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="7" aria-describedby="f-stock-h" value={product?.stock ?? ''} />
+          <p class="field__hint" id="f-stock-h">Déjalo vacío si no llevas control de inventario (siempre disponible). Con 0 se muestra "Agotado".</p>
+        </div>
+      </section>
+
+      {collections.length > 0 && (
+        <fieldset class="card-box opt">
+          <legend class="panel__subtitle">Colecciones</legend>
+          <input type="hidden" name="collections_form" value="1" />
+          <p class="panel__note">Puede estar en varias (máximo 12).</p>
+          <div class="opt__choices">
+            {collections.map((c) => (
+              <label class="opt__choice"><input type="checkbox" name="collection_ids" value={c.id} checked={memberOf.includes(c.id)} /> <span>{c.name}{c.is_active ? '' : ' (oculta)'}</span></label>
+            ))}
+          </div>
+        </fieldset>
+      )}
+
+      <section class="card-box" aria-labelledby="s-attrs">
+        <h2 id="s-attrs" class="panel__subtitle">Opciones y características</h2>
+        <p class="panel__note">Una <strong>opción</strong> la elige el cliente al comprar (talla, color). Un <strong>dato fijo</strong> solo se muestra (marca, modelo).</p>
+        <div data-attrs-editor></div>
+        <p class="panel__note">Todo esto se confirma luego por WhatsApp. No cambia el precio ni las existencias.</p>
+      </section>
+
+      <details class="card-box">
+        <summary class="panel__subtitle">Avanzado</summary>
+        <label class="check"><input type="checkbox" name="is_featured" checked={product?.is_featured ?? false} /> <span>Destacado (aparece en la portada)</span></label>
+        {product && <p class="panel__note">Dirección del producto en la tienda: <code>{product.slug}</code> (no cambia al editar el nombre, para no romper enlaces).</p>}
+      </details>
+    </div>
+
+    <aside class="pform__side" aria-label="Vista previa">
+      <div class="card-box preview">
+        <p class="panel__note">Así se verá en la tienda</p>
+        <div class="card preview__card" aria-hidden="true">
+          <div class="card__media">{firstThumb ? <img src={firstThumb} alt="" data-preview-img /> : <span class="card__placeholder" data-preview-ph><Icon name="package" size={36} /></span>}</div>
+          <div class="card__body">
+            <p class="card__name" data-preview-name>{product?.name ?? 'Nombre del producto'}</p>
+            <p class="card__price"><span class="price" data-preview-price>{product ? formatUsd(toNumber(product.price_usd)) : '$0,00'}</span></p>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <div class="savebar">
+    <button class="btn btn--primary" type="submit" data-save>{editing ? 'Guardar cambios' : 'Crear producto'}</button>
+    <a class="btn btn--secondary" href={cancelHref}>Cancelar</a>
+    <span class="panel__note" data-dirty hidden>Tienes cambios sin guardar</span>
+  </div>
+</form>

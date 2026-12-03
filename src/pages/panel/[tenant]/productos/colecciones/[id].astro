@@ -1,0 +1,81 @@
+---
+import PanelLayout from '../../../../../layouts/PanelLayout.astro';
+import ProductTabs from '../../../../../components/panel/ProductTabs.astro';
+import { collectionMembers } from '../../../../../lib/panel/collections-data.ts';
+import { COLLECTION_ERRORS, PICKER_LIMIT } from '../../../../../lib/panel/collections.ts';
+import { getAllCategories } from '../../../../../lib/panel/products-data.ts';
+import { attachImages } from '../../../../../lib/catalog/queries.ts';
+import { storageUrl } from '../../../../../lib/catalog/product.ts';
+import { isUuid } from '../../../../../lib/panel/products.ts';
+import type { Product } from '../../../../../lib/catalog/types.ts';
+
+export const prerender = false;
+const tenant = Astro.locals.tenant!;
+if (Astro.locals.role === 'staff') return Astro.redirect(`/panel/${tenant.slug}/pedidos`);
+const db = Astro.locals.supabase;
+const id = Astro.params.id ?? '';
+if (!isUuid(id)) return new Response('Colección no encontrada', { status: 404 });
+
+const { data: col } = await db.from('collections').select('id, name, is_active').eq('id', id).eq('tenant_id', tenant.id).maybeSingle();
+if (!col) return new Response('Colección no encontrada', { status: 404 });
+
+const [{ data, count }, members, cats] = await Promise.all([
+  db.from('products').select('id, name, category_id, is_active', { count: 'exact' }).eq('tenant_id', tenant.id).order('name', { ascending: true }).limit(PICKER_LIMIT),
+  collectionMembers(db, tenant.id, id),
+  getAllCategories(db, tenant.id),
+]);
+const products = await attachImages(db, (data ?? []) as unknown as Product[]) as Array<Product & { is_active?: boolean }>;
+const inside = new Set(members);
+const catName = new Map(cats.map((c) => [c.id, c.name]));
+const supa = import.meta.env.PUBLIC_SUPABASE_URL;
+const sp = Astro.url.searchParams;
+const okMsg = { creada: 'Colección creada. Marca los productos que van dentro.', productos: 'Productos guardados.' }[sp.get('ok') ?? ''] ?? '';
+const error = COLLECTION_ERRORS[sp.get('error') ?? ''] ?? '';
+const base = `/panel/${tenant.slug}/productos/colecciones`;
+---
+
+<PanelLayout title={`Colección: ${col.name}`} active="productos" back={{ href: base, label: 'Colecciones' }}>
+  <ProductTabs slug={tenant.slug} current="colecciones" />
+  {okMsg && <p class="notice" role="status">{okMsg}</p>}
+  {error && <p class="form-error" role="alert">{error}</p>}
+  {!col.is_active && <p class="notice notice--info" role="note">Esta colección está oculta: no aparece en la tienda hasta que la muestres.</p>}
+
+  <form method="post" action="/api/panel/collection" class="picker" data-picker>
+    <input type="hidden" name="tenant" value={tenant.slug} /><input type="hidden" name="action" value="set_products" /><input type="hidden" name="id" value={col.id} />
+    {products.map((p) => <input type="hidden" name="shown" value={p.id} />)}
+
+    <div class="picker__tools">
+      <div class="field field--grow"><label for="pk-q">Buscar producto</label><input id="pk-q" type="search" maxlength="40" data-q autocomplete="off" /></div>
+      <button type="button" class="btn btn--secondary" data-all>Marcar los que se ven</button>
+      <button type="button" class="btn btn--secondary" data-none>Quitar los que se ven</button>
+      <span class="panel__note" data-count aria-live="polite"></span>
+    </div>
+
+    {products.length === 0 ? (
+      <div class="card-box empty-box"><p>Aún no tienes productos para agregar.</p></div>
+    ) : (
+      <ul class="picker__list">
+        {products.map((p) => {
+          const thumb = storageUrl(supa, p.images?.[0]?.path_thumb);
+          return (
+            <li data-name={p.name.toLowerCase()}>
+              <label class="picker__item">
+                <input type="checkbox" name="product_ids" value={p.id} checked={inside.has(p.id)} />
+                {thumb ? <img src={thumb} alt="" width="40" height="40" loading="lazy" /> : <span class="picker__ph" aria-hidden="true"></span>}
+                <span class="picker__text"><span>{p.name}{p.is_active === false ? ' (oculto)' : ''}</span><small class="panel__note">{(p.category_id && catName.get(p.category_id)) || 'Sin categoría'}</small></span>
+              </label>
+            </li>
+          );
+        })}
+      </ul>
+    )}
+    <p class="empty" data-none-found hidden>Ningún producto coincide con la búsqueda.</p>
+    {(count ?? 0) > PICKER_LIMIT && <p class="panel__note">Se muestran los primeros {PICKER_LIMIT} productos por nombre; los demás no se modifican.</p>}
+
+    <div class="savebar"><button class="btn btn--primary" type="submit">Guardar productos</button><a class="btn btn--secondary" href={base}>Volver</a></div>
+  </form>
+</PanelLayout>
+
+<script>
+  import '../../../../../scripts/picker.ts';
+</script>

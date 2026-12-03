@@ -1,0 +1,91 @@
+---
+import PanelLayout from '../../../../layouts/PanelLayout.astro';
+import ProductTabs from '../../../../components/panel/ProductTabs.astro';
+import { listOfferProducts, OFFER_LIST_LIMIT } from '../../../../lib/panel/offers-data.ts';
+import { OFFER_ERRORS, PERCENT_SHORTCUTS } from '../../../../lib/panel/offers.ts';
+import { formatUsd, toNumber } from '../../../../lib/money.ts';
+
+export const prerender = false;
+const tenant = Astro.locals.tenant!;
+if (Astro.locals.role === 'staff') return Astro.redirect(`/panel/${tenant.slug}/pedidos`);
+const { rows, failed, truncated } = await listOfferProducts(Astro.locals.supabase, tenant.id);
+const onOffer = rows.filter((p) => p.regular_price_usd != null);
+const sp = Astro.url.searchParams;
+const n = Number(sp.get('n')) || 0;
+const plural = `producto${n === 1 ? '' : 's'}`;
+const okMsg = sp.get('ok') === 'aplicada' ? `Oferta aplicada a ${n} ${plural}.` : sp.get('ok') === 'quitada' ? `Oferta quitada de ${n} ${plural}: volvieron a su precio normal.` : '';
+const error = OFFER_ERRORS[sp.get('error') ?? ''] ?? '';
+const fmtEnd = (d: string) => new Intl.DateTimeFormat('es-VE', { timeZone: 'America/Caracas', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(d));
+---
+
+<PanelLayout title="Productos" active="productos">
+  <ProductTabs slug={tenant.slug} current="ofertas" />
+  {okMsg && <p class="notice" role="status">{okMsg}</p>}
+  {error && <p class="form-error" role="alert">{error}</p>}
+  {failed && <p class="form-error" role="alert">No se pudieron cargar los productos. Revisa que la migración de ofertas esté aplicada.</p>}
+
+  <p class="panel__note">Elige productos y aplícales un descuento en porcentaje. En la tienda se ve el precio tachado y la etiqueta con el %. Ahora hay <strong>{onOffer.length}</strong> en oferta.</p>
+
+  <form method="post" action="/api/panel/offers" class="picker" data-picker>
+    <input type="hidden" name="tenant" value={tenant.slug} />
+
+    <section class="card-box" aria-labelledby="h-disc">
+      <h2 id="h-disc" class="panel__subtitle">Descuento</h2>
+      <div class="inline-form">
+        <div class="field"><label for="o-pct">Porcentaje (1 a 90)</label><input id="o-pct" name="percent" type="text" inputmode="numeric" pattern="[0-9]{1,2}" maxlength="2" placeholder="20" data-percent /></div>
+        <div class="field"><label for="o-end">Termina el <small>(opcional)</small></label><input id="o-end" name="ends" type="datetime-local" aria-describedby="o-end-h" /><p class="field__hint" id="o-end-h">Hora de Venezuela. Vacío = hasta que la quites.</p></div>
+      </div>
+      <div class="chips-row" role="group" aria-label="Porcentajes rápidos">
+        {PERCENT_SHORTCUTS.map((v) => <button type="button" class="btn btn--secondary" data-pct={v}>{v}%</button>)}
+      </div>
+    </section>
+
+    <div class="picker__tools">
+      <div class="field field--grow"><label for="pk-q">Buscar producto</label><input id="pk-q" type="search" maxlength="40" data-q autocomplete="off" /></div>
+      <button type="button" class="btn btn--secondary" data-all>Marcar los que se ven</button>
+      <button type="button" class="btn btn--secondary" data-none>Quitar los que se ven</button>
+      <span class="panel__note" data-count aria-live="polite"></span>
+    </div>
+
+    {rows.length === 0 && !failed ? (
+      <div class="card-box empty-box"><p>Aún no tienes productos.</p></div>
+    ) : (
+      <ul class="picker__list">
+        {rows.map((p) => (
+          <li data-name={p.name.toLowerCase()}>
+            <label class="picker__item">
+              <input type="checkbox" name="ids" value={p.id} />
+              <span class="picker__text">
+                <span>{p.name}{!p.is_active ? ' (oculto)' : ''}</span>
+                {p.regular_price_usd != null ? (
+                  <small class="panel__note"><s>{formatUsd(toNumber(p.regular_price_usd))}</s> → <strong>{formatUsd(toNumber(p.price_usd))}</strong> (−{p.offer_percent}%){p.offer_ends_at ? ` · hasta ${fmtEnd(p.offer_ends_at)}` : ''}</small>
+                ) : (
+                  <small class="panel__note">{formatUsd(toNumber(p.price_usd))}</small>
+                )}
+              </span>
+              {p.regular_price_usd != null && <span class="status status--pending">En oferta</span>}
+            </label>
+          </li>
+        ))}
+      </ul>
+    )}
+    <p class="empty" data-none-found hidden>Ningún producto coincide con la búsqueda.</p>
+    {truncated && <p class="panel__note">Se muestran los primeros {OFFER_LIST_LIMIT} productos por nombre.</p>}
+
+    <div class="savebar">
+      <button class="btn btn--primary" type="submit" name="action" value="apply">Aplicar oferta a los marcados</button>
+      <button class="btn btn--secondary" type="submit" name="action" value="end" formnovalidate>Quitar oferta a los marcados</button>
+    </div>
+  </form>
+</PanelLayout>
+
+<script>
+  import '../../../../scripts/picker.ts';
+  // Atajos de porcentaje (10%, 20%…)
+  document.querySelectorAll<HTMLButtonElement>('[data-pct]').forEach((b) =>
+    b.addEventListener('click', () => {
+      const input = document.querySelector<HTMLInputElement>('[data-percent]');
+      if (input) { input.value = b.dataset.pct ?? ''; input.focus(); }
+    }),
+  );
+</script>

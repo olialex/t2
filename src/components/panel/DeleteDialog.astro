@@ -1,0 +1,14 @@
+---
+// Un solo diálogo de "¿Eliminar?" por página. Los botones con data-fill-dialog le pasan el id y el nombre.
+import Dialog from '../ui/Dialog.astro';
+interface Props { id: string; title: string; action: string; tenant: string; note: string; confirm: string }
+const { id, title, action, tenant, note, confirm } = Astro.props;
+---
+<Dialog id={id} title={title}>
+  <p>Se eliminará "<strong data-fill-name></strong>". {note}</p>
+  <form method="post" action={action} class="dialog__actions">
+    <input type="hidden" name="tenant" value={tenant} /><input type="hidden" name="action" value="delete" /><input type="hidden" name="id" value="" />
+    <button type="button" class="btn btn--secondary" data-dialog-close>No, volver</button>
+    <button type="submit" class="btn btn--danger">{confirm}</button>
+  </form>
+</Dialog>

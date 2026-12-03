@@ -1,0 +1,33 @@
+---
+import PanelLayout from '../../../../layouts/PanelLayout.astro';
+import SectionTabs from '../../../../components/panel/SectionTabs.astro';
+import { settingsTabs } from '../../../../components/panel/settingsTabs.ts';
+import { loadSettings } from '../../../../lib/panel/settings-data.ts';
+import { AI_INFO_MAX, SETTINGS_ERRORS } from '../../../../lib/panel/settings.ts';
+
+export const prerender = false;
+const tenant = Astro.locals.tenant!;
+if (Astro.locals.role === 'staff') return Astro.redirect(`/panel/${tenant.slug}/pedidos`);
+const { row, failed } = await loadSettings(Astro.locals.supabase, tenant.id);
+const sp = Astro.url.searchParams;
+const error = SETTINGS_ERRORS[sp.get('error') ?? ''] ?? '';
+---
+
+<PanelLayout title="Ajustes" active="ajustes">
+  <SectionTabs label="Secciones de ajustes" tabs={settingsTabs(tenant.slug)} current="asistente" />
+  {sp.get('ok') && <p class="notice" role="status">Cambios guardados.</p>}
+  {error && <p class="form-error" role="alert">{error}</p>}
+  {failed && <p class="form-error" role="alert">No se pudieron cargar los ajustes.</p>}
+  <p class="panel__note">El asistente con IA llega en una próxima parte. Estos datos ya quedan guardados para cuando esté listo.</p>
+
+  <form method="post" action="/api/panel/settings" class="card-box pform pform--wide">
+    <input type="hidden" name="tenant" value={tenant.slug} /><input type="hidden" name="tab" value="asistente" />
+    <div class="field">
+      <label for="a-info">Información de tu negocio para el asistente</label>
+      <textarea id="a-info" name="ai_info" rows="6" maxlength={AI_INFO_MAX} aria-describedby="a-info-h">{row?.ai_info ?? ''}</textarea>
+      <p class="field__hint" id="a-info-h">Horarios, zonas de entrega, políticas… hasta {AI_INFO_MAX} caracteres.</p>
+    </div>
+    <label class="check"><input type="checkbox" name="ai_share_sales" checked={row?.ai_share_sales !== false} /> Permitir que el asistente use mis datos de ventas para darme consejos</label>
+    <div><button type="submit" class="btn btn--primary">Guardar cambios</button></div>
+  </form>
+</PanelLayout>

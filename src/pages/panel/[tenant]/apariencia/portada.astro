@@ -1,0 +1,45 @@
+---
+import PanelLayout from '../../../../layouts/PanelLayout.astro';
+import SectionTabs from '../../../../components/panel/SectionTabs.astro';
+import { appearanceTabs } from '../../../../components/panel/settingsTabs.ts';
+import { loadSettings, targetOptions } from '../../../../lib/panel/settings-data.ts';
+import { APPEARANCE_ERRORS, readHero } from '../../../../lib/panel/appearance.ts';
+
+export const prerender = false;
+const tenant = Astro.locals.tenant!;
+const db = Astro.locals.supabase;
+const [{ row, failed }, targets] = await Promise.all([loadSettings(db, tenant.id), targetOptions(db, tenant.id)]);
+const hero = readHero(row?.content);
+const sp = Astro.url.searchParams;
+const error = APPEARANCE_ERRORS[sp.get('error') ?? ''] ?? '';
+const btn = (i: number) => hero.buttons[i] ?? { label: '', target: 'catalog' };
+---
+
+<PanelLayout title="Apariencia" active="apariencia">
+  <SectionTabs label="Secciones de apariencia" tabs={appearanceTabs(tenant.slug)} current="portada" />
+  {sp.get('ok') && <p class="notice" role="status">Cambios guardados. <a href={`/t/${tenant.slug}`} target="_blank" rel="noopener">Ver la tienda (se abre en otra pestaña)</a></p>}
+  {error && <p class="form-error" role="alert">{error}</p>}
+  {failed && <p class="form-error" role="alert">No se pudieron cargar los datos.</p>}
+
+  <form method="post" action="/api/panel/appearance" class="card-box pform pform--wide">
+    <input type="hidden" name="tenant" value={tenant.slug} /><input type="hidden" name="tab" value="portada" />
+    <label class="check"><input type="checkbox" name="enabled" checked={hero.enabled} /> Mostrar la portada en el inicio de la tienda</label>
+    <div class="field"><label for="h-eyebrow">Texto pequeño arriba <small>(opcional)</small></label><input id="h-eyebrow" name="eyebrow" type="text" maxlength="40" value={hero.eyebrow} /></div>
+    <div class="field"><label for="h-title">Título</label><input id="h-title" name="title" type="text" maxlength="80" value={hero.title} /></div>
+    <div class="field span-4"><label for="h-sub">Subtítulo <small>(opcional)</small></label><textarea id="h-sub" name="subtitle" rows="3" maxlength="200">{hero.subtitle}</textarea></div>
+    <div class="field"><label for="h-img">Imagen (enlace https) <small>(opcional)</small></label><input id="h-img" name="imageUrl" type="url" inputmode="url" value={hero.imageUrl} /></div>
+    <div class="field"><label for="h-imgm">Imagen para celular <small>(opcional)</small></label><input id="h-imgm" name="imageMobileUrl" type="url" inputmode="url" value={hero.imageMobileUrl} /></div>
+    {[0, 1].map((i) => (
+      <fieldset class="field">
+        <legend>{i === 0 ? 'Botón principal' : 'Botón secundario (opcional)'}</legend>
+        <label for={`h-b${i}l`}>Texto del botón</label>
+        <input id={`h-b${i}l`} name={`b${i}_label`} type="text" maxlength="30" value={btn(i).label} placeholder={i === 0 ? 'Ver catálogo' : ''} />
+        <label for={`h-b${i}t`}>A dónde lleva</label>
+        <select id={`h-b${i}t`} name={`b${i}_target`}>
+          {targets.map((o) => <option value={o.value} selected={o.value === btn(i).target}>{o.label}</option>)}
+        </select>
+      </fieldset>
+    ))}
+    <div><button type="submit" class="btn btn--primary">Guardar cambios</button></div>
+  </form>
+</PanelLayout>
